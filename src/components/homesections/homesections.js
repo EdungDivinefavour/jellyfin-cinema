@@ -6,13 +6,20 @@ import ServerConnections from 'lib/jellyfin-apiclient/ServerConnections';
 import Dashboard from 'utils/dashboard';
 import { queryClient } from 'utils/query/queryClient';
 
+import { bindCinemaRowArrows } from './cinemaMeta';
+import { loadBillboard } from './sections/billboard';
+import { loadMoviesRow, loadTvShowsRow } from './sections/cinemaLibraries';
 import { loadRecordings } from './sections/activeRecordings';
 import { loadLibraryButtons } from './sections/libraryButtons';
 import { loadLibraryTiles } from './sections/libraryTiles';
 import { loadLiveTV } from './sections/liveTv';
+import { loadBecauseYouWatched } from './sections/becauseYouWatched';
+import { loadMyList } from './sections/myList';
+import { loadNewPopular } from './sections/newPopular';
 import { loadNextUp } from './sections/nextUp';
 import { loadRecentlyAdded } from './sections/recentlyAdded';
 import { loadResume } from './sections/resume';
+import { loadTop10 } from './sections/top10';
 
 import 'elements/emby-button/paper-icon-button-light';
 import 'elements/emby-itemscontainer/emby-itemscontainer';
@@ -62,44 +69,48 @@ export function loadSections(elem, apiClient, user, userSettings) {
         .query(getUserViewsQuery(api, { userId }))
         .then(result => result.Items || [])
         .then(function (userViews) {
-            let html = '';
+            let html = '<div class="cinema-billboard-wrap"></div>';
 
             if (userViews.length) {
-                // TV layout can have an extra section to ensure libraries are visible
-                const totalSectionCount = layoutManager.tv ? MAX_SECTIONS_TV : MAX_SECTIONS;
-                for (let i = 0; i < totalSectionCount; i++) {
+                const cinemaSectionCount = 8;
+                for (let i = 0; i < cinemaSectionCount; i++) {
                     html += '<div class="verticalSection section' + i + '"></div>';
                 }
 
                 elem.innerHTML = html;
                 elem.classList.add('homeSectionsContainer');
 
-                const promises = getAllSectionsToShow(userSettings)
-                    .map((section, index) => (
-                        loadSection(elem, apiClient, user, userSettings, userViews, section, index)
-                    ));
+                const promises = [
+                    loadBillboard(elem.querySelector('.cinema-billboard-wrap'), apiClient),
+                    ...loadCinemaHome(elem, apiClient, user, userSettings, userViews)
+                ];
 
                 return Promise.all(promises)
                     // Timeout for polyfilled CustomElements (webOS 1.2)
                     .then(() => new Promise((resolve) => setTimeout(resolve, 0)))
-                    .then(() => resume(elem, { refresh: true }));
+                    .then(() => resume(elem, { refresh: true }))
+                    .then(() => bindCinemaRowArrows(elem));
             } else {
                 let noLibDescription;
                 if (user.Policy?.IsAdministrator) {
-                    noLibDescription = globalize.translate('NoCreatedLibraries', '<br><a id="button-createLibrary" class="button-link">', '</a>');
+                    noLibDescription = 'Add a Movies folder and a Series folder. Jellyfin scans them in the background — you stay in this theater.';
                 } else {
                     noLibDescription = globalize.translate('AskAdminToCreateLibrary');
                 }
 
-                html += '<div class="centerMessage padded-left padded-right">';
-                html += '<h2>' + globalize.translate('MessageNothingHere') + '</h2>';
+                html += '<div class="cinema-empty-library">';
+                html += '<h2>Where are your movies?</h2>';
                 html += '<p>' + noLibDescription + '</p>';
+                if (user.Policy?.IsAdministrator) {
+                    html += '<a id="button-createLibrary" class="cinema-btn cinema-btn--play" href="#">Add a library</a>';
+                }
                 html += '</div>';
                 elem.innerHTML = html;
 
                 const createNowLink = elem.querySelector('#button-createLibrary');
                 if (createNowLink) {
-                    createNowLink.addEventListener('click', function () {
+                    createNowLink.addEventListener('click', function (event) {
+                        event.preventDefault();
                         Dashboard.navigate('dashboard/libraries');
                     });
                 }
@@ -136,6 +147,20 @@ export function resume(elem, options) {
     });
 
     return Promise.all(promises);
+}
+
+function loadCinemaHome(page, apiClient, user, userSettings, userViews) {
+    const options = { enableOverflow: enableScrollX() };
+    return [
+        loadResume(page.querySelector('.section0'), apiClient, 'HeaderContinueWatching', 'Video', userSettings, options),
+        loadNextUp(page.querySelector('.section1'), apiClient, userSettings, options),
+        loadBecauseYouWatched(page.querySelector('.section2'), apiClient, options),
+        loadTop10(page.querySelector('.section3'), apiClient, options),
+        loadNewPopular(page.querySelector('.section4'), apiClient, options),
+        loadMoviesRow(page.querySelector('.section5'), apiClient, userViews, options),
+        loadTvShowsRow(page.querySelector('.section6'), apiClient, userViews, options),
+        loadMyList(page.querySelector('.section7'), apiClient, options)
+    ];
 }
 
 function loadSection(page, apiClient, user, userSettings, userViews, section, index) {

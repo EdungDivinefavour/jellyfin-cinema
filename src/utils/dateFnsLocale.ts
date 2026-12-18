@@ -72,6 +72,9 @@ export function fetchLocale(localeName: string) {
 }
 
 export function normalizeLocale(localeName: string) {
+    if (!localeName || typeof localeName !== 'string') {
+        return DEFAULT_LOCALE;
+    }
     return LOCALE_MAP[localeName]
         || LOCALE_MAP[localeName.replace(/-.*/, '')]
         || DEFAULT_LOCALE;

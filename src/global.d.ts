@@ -112,6 +112,8 @@ export declare global {
             show();
             hide();
         }
+        __cinemaDidPaint?: boolean;
+        __cinemaBootAt?: number;
     }
 
     interface DocumentEventMap {

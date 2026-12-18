@@ -1,13 +1,15 @@
-import AccountCircle from '@mui/icons-material/AccountCircle';
 import AppSettingsAlt from '@mui/icons-material/AppSettingsAlt';
+import Cast from '@mui/icons-material/Cast';
 import Close from '@mui/icons-material/Close';
 import DnsIcon from '@mui/icons-material/Dns';
 import Download from '@mui/icons-material/Download';
 import Edit from '@mui/icons-material/Edit';
+import Groups from '@mui/icons-material/Groups';
 import Logout from '@mui/icons-material/Logout';
 import PhonelinkLock from '@mui/icons-material/PhonelinkLock';
 import Settings from '@mui/icons-material/Settings';
 import Storage from '@mui/icons-material/Storage';
+import { SyncPlayUserAccessType } from '@jellyfin/sdk/lib/generated-client/models/sync-play-user-access-type';
 import Divider from '@mui/material/Divider';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
@@ -17,10 +19,13 @@ import React, { FC, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 
 import { appHost } from 'components/apphost';
+import { pluginManager } from 'components/pluginManager';
 import { AppFeature } from 'constants/appFeature';
+import { PluginType } from 'constants/pluginType';
 import { useApi } from 'hooks/useApi';
 import { useQuickConnectEnabled } from 'hooks/useQuickConnect';
 import globalize from 'lib/globalize';
+import groupSelectionMenu from 'plugins/syncPlay/ui/groupSelectionMenu';
 import shell from 'scripts/shell';
 import Dashboard from 'utils/dashboard';
 
@@ -58,13 +63,44 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
         onMenuClose();
     }, [ onMenuClose ]);
 
+    const onSwitchProfileClick = useCallback(() => {
+        onMenuClose();
+        Dashboard.logout();
+    }, [ onMenuClose ]);
+
     const onSelectServerClick = useCallback(() => {
         Dashboard.selectServer();
         onMenuClose();
     }, [ onMenuClose ]);
 
+    const onCastClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
+        const btn = event.currentTarget;
+        onMenuClose();
+        void import('components/playback/playerSelectionMenu').then((playerSelectionMenu) => {
+            playerSelectionMenu.show(btn);
+        });
+    }, [ onMenuClose ]);
+
+    const onSyncPlayClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
+        groupSelectionMenu.show(event.currentTarget);
+        onMenuClose();
+    }, [ onMenuClose ]);
+
+    const showSyncPlay = pluginManager.ofType(PluginType.SyncPlay).length > 0
+        && user?.Policy?.SyncPlayAccess !== SyncPlayUserAccessType.None;
+
+    const showSecondary = !!(
+        user?.Policy?.IsAdministrator
+        || isQuickConnectEnabled
+        || appHost.supports(AppFeature.MultiServer)
+        || appHost.supports(AppFeature.DownloadManagement)
+        || appHost.supports(AppFeature.ClientSettings)
+        || appHost.supports(AppFeature.ExitMenu)
+    );
+
     return (
         <Menu
+            className='cinema-user-menu'
             anchorEl={anchorEl}
             anchorOrigin={{
                 vertical: 'bottom',
@@ -78,18 +114,14 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
             keepMounted
             open={open}
             onClose={onMenuClose}
+            slotProps={{
+                paper: {
+                    className: 'cinema-user-menu__paper'
+                }
+            }}
         >
-            <MenuItem
-                component={Link}
-                to={`/userprofile?userId=${user?.Id}`}
-                onClick={onMenuClose}
-            >
-                <ListItemIcon>
-                    <AccountCircle />
-                </ListItemIcon>
-                <ListItemText>
-                    {globalize.translate('Profile')}
-                </ListItemText>
+            <MenuItem onClick={onSwitchProfileClick}>
+                <ListItemText>Switch profile</ListItemText>
             </MenuItem>
             <MenuItem
                 component={Link}
@@ -103,54 +135,50 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                     {globalize.translate('Settings')}
                 </ListItemText>
             </MenuItem>
-
-            {(appHost.supports(AppFeature.DownloadManagement) || appHost.supports(AppFeature.ClientSettings)) && (
-                <Divider />
-            )}
-
-            {appHost.supports(AppFeature.DownloadManagement) && (
-                <MenuItem
-                    onClick={onDownloadManagerClick}
-                >
+            <MenuItem onClick={onCastClick}>
+                <ListItemIcon>
+                    <Cast />
+                </ListItemIcon>
+                <ListItemText>
+                    {globalize.translate('ButtonCast')}
+                </ListItemText>
+            </MenuItem>
+            {showSyncPlay && (
+                <MenuItem onClick={onSyncPlayClick}>
                     <ListItemIcon>
-                        <Download />
+                        <Groups />
                     </ListItemIcon>
                     <ListItemText>
-                        {globalize.translate('DownloadManager')}
+                        {globalize.translate('ButtonSyncPlay')}
                     </ListItemText>
                 </MenuItem>
             )}
-
-            {appHost.supports(AppFeature.ClientSettings) && (
+            {user?.Policy?.IsAdministrator && (
                 <MenuItem
-                    onClick={onClientSettingsClick}
-                >
-                    <ListItemIcon>
-                        <AppSettingsAlt />
-                    </ListItemIcon>
-                    <ListItemText>
-                        {globalize.translate('ClientSettings')}
-                    </ListItemText>
-                </MenuItem>
-            )}
-
-            {/* ADMIN LINKS */}
-            {user?.Policy?.IsAdministrator && ([
-                <Divider key='admin-links-divider' />,
-                <MenuItem
-                    key='admin-dashboard-link'
                     component={Link}
                     to='/dashboard'
                     onClick={onMenuClose}
                 >
-
                     <ListItemIcon>
                         <DnsIcon />
                     </ListItemIcon>
-                    <ListItemText primary={globalize.translate('ManageServer')} />
-                </MenuItem>,
+                    <ListItemText primary='Dashboard' />
+                </MenuItem>
+            )}
+            <MenuItem onClick={onLogoutClick}>
+                <ListItemIcon>
+                    <Logout />
+                </ListItemIcon>
+                <ListItemText>
+                    Sign out
+                </ListItemText>
+            </MenuItem>
+
+            {showSecondary && <Divider />}
+
+            {user?.Policy?.IsAdministrator && (
                 <MenuItem
-                    key='admin-metadata-link'
+                    className='cinema-user-menu__secondary'
                     component={Link}
                     to='/metadata'
                     onClick={onMenuClose}
@@ -160,11 +188,10 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                     </ListItemIcon>
                     <ListItemText primary={globalize.translate('ManageMetadata')} />
                 </MenuItem>
-            ])}
-
-            <Divider />
+            )}
             {isQuickConnectEnabled && (
                 <MenuItem
+                    className='cinema-user-menu__secondary'
                     component={Link}
                     to='/quickconnect'
                     onClick={onMenuClose}
@@ -177,9 +204,9 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                     </ListItemText>
                 </MenuItem>
             )}
-
             {appHost.supports(AppFeature.MultiServer) && (
                 <MenuItem
+                    className='cinema-user-menu__secondary'
                     onClick={onSelectServerClick}
                 >
                     <ListItemIcon>
@@ -190,22 +217,35 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                     </ListItemText>
                 </MenuItem>
             )}
-
-            <MenuItem
-                onClick={onLogoutClick}
-            >
-                <ListItemIcon>
-                    <Logout />
-                </ListItemIcon>
-                <ListItemText>
-                    {globalize.translate('ButtonSignOut')}
-                </ListItemText>
-            </MenuItem>
-
-            {appHost.supports(AppFeature.ExitMenu) && ([
-                <Divider key='exit-menu-divider' />,
+            {appHost.supports(AppFeature.DownloadManagement) && (
                 <MenuItem
-                    key='exit-menu-button'
+                    className='cinema-user-menu__secondary'
+                    onClick={onDownloadManagerClick}
+                >
+                    <ListItemIcon>
+                        <Download />
+                    </ListItemIcon>
+                    <ListItemText>
+                        {globalize.translate('DownloadManager')}
+                    </ListItemText>
+                </MenuItem>
+            )}
+            {appHost.supports(AppFeature.ClientSettings) && (
+                <MenuItem
+                    className='cinema-user-menu__secondary'
+                    onClick={onClientSettingsClick}
+                >
+                    <ListItemIcon>
+                        <AppSettingsAlt />
+                    </ListItemIcon>
+                    <ListItemText>
+                        {globalize.translate('ClientSettings')}
+                    </ListItemText>
+                </MenuItem>
+            )}
+            {appHost.supports(AppFeature.ExitMenu) && (
+                <MenuItem
+                    className='cinema-user-menu__secondary'
                     onClick={onExitAppClick}
                 >
                     <ListItemIcon>
@@ -215,7 +255,7 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                         {globalize.translate('ButtonExitApp')}
                     </ListItemText>
                 </MenuItem>
-            ])}
+            )}
         </Menu>
     );
 };

@@ -1,10 +1,11 @@
 import AppBar, { type AppBarProps } from '@mui/material/AppBar';
 import useScrollTrigger from '@mui/material/useScrollTrigger';
 import React, { useLayoutEffect, useRef, useState, type FC, type PropsWithChildren } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import ResizeObserver from 'resize-observer-polyfill';
 
 /** The default height of an AppBar. */
-const DEFAULT_APP_BAR_HEIGHT = 64;
+const DEFAULT_APP_BAR_HEIGHT = 72;
 /** The height of a dense AppBar. */
 const DENSE_APP_BAR_HEIGHT = 48;
 
@@ -26,11 +27,16 @@ const OffsetAppBar: FC<PropsWithChildren<OffsetAppBarProps>> = ({
 }) => {
     const appBarRef = useRef<HTMLHtmlElement>(null);
     const [height, setHeight] = useState(dense ? DENSE_APP_BAR_HEIGHT : DEFAULT_APP_BAR_HEIGHT);
+    const location = useLocation();
+    const [ searchParams ] = useSearchParams();
+    const isHomeHero = location.pathname === '/home' && searchParams.get('tab') !== '1';
 
     const scrollTrigger = useScrollTrigger({
         disableHysteresis: true,
-        threshold: 0
+        threshold: 24
     });
+
+    const isSolid = !isHomeHero || scrollTrigger;
 
     useLayoutEffect(() => {
         const el = appBarRef.current;
@@ -68,20 +74,24 @@ const OffsetAppBar: FC<PropsWithChildren<OffsetAppBarProps>> = ({
                 {...props}
                 ref={appBarRef}
                 position='fixed'
-                color={scrollTrigger ? 'default' : 'transparent'}
-                elevation={scrollTrigger ? elevation : 0}
+                color={isSolid ? 'default' : 'transparent'}
+                elevation={isSolid ? elevation : 0}
+                className={[props.className, isSolid ? 'is-solid' : '', isHomeHero ? 'cinema-appbar-home' : '']
+                    .filter(Boolean)
+                    .join(' ')}
             >
                 {children}
             </AppBar>
-            {/* Spacer to prevent content rendering under the AppBar */}
-            <div
-                aria-hidden='true'
-                style={{
-                    height,
-                    width: '100%',
-                    flexShrink: 0
-                }}
-            />
+            {!isHomeHero && (
+                <div
+                    aria-hidden='true'
+                    style={{
+                        height,
+                        width: '100%',
+                        flexShrink: 0
+                    }}
+                />
+            )}
         </>
     );
 };

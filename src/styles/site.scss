@@ -16,9 +16,9 @@
 
 .splashLogo {
     animation: fadein 0.5s;
-    width: 30%;
-    height: 30%;
-    background-image: url(@jellyfin/ux-web/icon-transparent.png);
+    width: auto;
+    height: auto;
+    background-image: none;
     background-position: center center;
     background-repeat: no-repeat;
     background-size: contain;
@@ -26,13 +26,16 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
+    font-family: "Outfit", sans-serif;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #e50914;
+    font-size: clamp(1.5rem, 4vw, 2.25rem);
 }
 
-@media screen
-    and (min-device-width: 992px) {
-    .splashLogo {
-        background-image: url(@jellyfin/ux-web/banner-light.png);
-    }
+.splashLogo::after {
+    content: "JELLYFIN";
 }
 
 html {

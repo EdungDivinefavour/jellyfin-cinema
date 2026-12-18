@@ -62,12 +62,6 @@ export const LEGACY_USER_ROUTES: LegacyRoute[] = [
             view: 'user/subtitles/index.html'
         }
     }, {
-        path: 'tv',
-        pageProps: {
-            controller: 'shows/tvrecommended',
-            view: 'shows/tvrecommended.html'
-        }
-    }, {
         path: 'video',
         pageProps: {
             controller: 'playback/video/index',
@@ -91,12 +85,6 @@ export const LEGACY_USER_ROUTES: LegacyRoute[] = [
         pageProps: {
             controller: 'home',
             view: 'home.html'
-        }
-    }, {
-        path: 'movies',
-        pageProps: {
-            controller: 'movies/moviesrecommended',
-            view: 'movies/movies.html'
         }
     }
 ];

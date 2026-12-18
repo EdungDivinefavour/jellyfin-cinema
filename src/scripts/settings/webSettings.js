@@ -57,8 +57,8 @@ export function getServers() {
 }
 
 const baseDefaultTheme = {
-    'name': 'Dark',
-    'id': 'dark',
+    'name': 'Jellyfin',
+    'id': 'cinema',
     'default': true
 };
 

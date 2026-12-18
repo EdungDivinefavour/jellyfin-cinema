@@ -81,7 +81,10 @@ const AppToolbar: FC<PropsWithChildren<AppToolbarProps>> = ({
 
             {children}
 
-            <Box sx={{ display: 'flex', flexGrow: 1, justifyContent: 'flex-end' }}>
+            <Box
+                className='cinema-header-search-slot'
+                sx={{ display: 'flex', flexGrow: 1, justifyContent: 'flex-end', minWidth: 0 }}
+            >
                 {buttons}
             </Box>
 

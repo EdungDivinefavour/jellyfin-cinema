@@ -26,8 +26,13 @@ button::-moz-focus-inner {
     font-weight: inherit !important;
 }
 
-.card:not(.show-animation) {
+.card:not(.show-animation):not(.cinema-card) {
     contain: layout style paint;
+}
+
+.card.cinema-card {
+    contain: none;
+    overflow: visible;
 }
 
 .itemsContainer {

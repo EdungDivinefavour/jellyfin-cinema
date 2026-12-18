@@ -26,7 +26,7 @@ const enableFocusTransform = !browser.slow && !browser.edge;
 function renderSelectServerItems(view, servers) {
     const items = servers.map(function (server) {
         return {
-            name: server.Name,
+            name: server.Name || server.ManualAddress || server.LocalAddress || 'Jellyfin',
             icon: 'storage',
             cardType: '',
             id: server.Id,
@@ -182,6 +182,10 @@ export default function (view, params) {
 
     function onServersRetrieved(result) {
         servers = result;
+        if (result.length === 1 && result[0]) {
+            connectToServer(result[0]);
+            return;
+        }
         renderSelectServerItems(view, result);
 
         if (layoutManager.tv) {

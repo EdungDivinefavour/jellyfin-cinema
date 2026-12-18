@@ -6,6 +6,26 @@ import serverNotifications from 'scripts/serverNotifications';
 import Events from 'utils/events';
 import { queryClient } from 'utils/query/queryClient';
 
+function isCinemaMyList(button) {
+    return button.hasAttribute('data-cinema-mylist') || !!button.querySelector('.cinema-mylist-label');
+}
+
+function refreshCinemaMyListRows() {
+    document.querySelectorAll('.cinema-mylist-row .itemsContainer').forEach(el => {
+        if (el.paused) {
+            el.needsRefresh = true;
+            return;
+        }
+        if (typeof el.refreshItems === 'function') {
+            void el.refreshItems();
+        } else if (typeof el.notifyRefreshNeeded === 'function') {
+            el.notifyRefreshNeeded(true);
+        } else if (typeof el.resume === 'function') {
+            void el.resume({ refresh: true });
+        }
+    });
+}
+
 function onClick() {
     const button = this;
     const id = button.getAttribute('data-id');
@@ -18,6 +38,9 @@ function onClick() {
         .then(userData => {
             setState(button, userData.Likes, userData.IsFavorite);
             void queryClient.invalidateQueries({ queryKey: ['User', userId, 'Items'] });
+            if (isCinemaMyList(button)) {
+                refreshCinemaMyListRows();
+            }
         });
 }
 
@@ -32,8 +55,18 @@ function onUserDataChanged({ MessageType, Data }, apiClient, button) {
 
 function setState(button, likes, isFavorite, updateAttribute) {
     const icon = button.querySelector('.material-icons');
+    const cinemaList = isCinemaMyList(button);
 
-    if (isFavorite) {
+    if (cinemaList && icon) {
+        icon.classList.remove('favorite', 'add', 'done', 'check', 'ratingbutton-icon-withrating');
+        if (isFavorite) {
+            icon.classList.add('done');
+            button.classList.add('ratingbutton-withrating');
+        } else {
+            icon.classList.add('add');
+            button.classList.remove('ratingbutton-withrating');
+        }
+    } else if (isFavorite) {
         if (icon) {
             icon.classList.add('favorite');
             icon.classList.add('ratingbutton-icon-withrating');
@@ -58,6 +91,15 @@ function setState(button, likes, isFavorite, updateAttribute) {
 }
 
 function setTitle(button, isFavorite) {
+    if (isCinemaMyList(button)) {
+        button.title = 'My List';
+        const text = button.querySelector('.button-text, .cinema-mylist-label');
+        if (text) {
+            text.innerText = 'My List';
+        }
+        return;
+    }
+
     button.title = isFavorite ? globalize.translate('Favorite') : globalize.translate('AddToFavorites');
 
     const text = button.querySelector('.button-text');

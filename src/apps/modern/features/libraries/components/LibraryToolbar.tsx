@@ -1,3 +1,4 @@
+import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import FilterAltOff from '@mui/icons-material/FilterAltOff';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -17,6 +18,7 @@ import type { LibraryViewSettings } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
 
 import FilterButton from './filter/FilterButton';
+import GenreChipRow from './GenreChipRow';
 import LibraryViewMenu from './LibraryViewMenu';
 import NewCollectionButton from './NewCollectionButton';
 import NewPlaylistButton from './NewPlaylistButton';
@@ -28,6 +30,7 @@ import SortButton from './SortButton';
 import ViewSettingsButton from './ViewSettingsButton';
 
 import { useLibrary } from '../hooks/useLibrary';
+import { isCinemaBrowse } from '../utils/cinemaBrowse';
 import { getDefaultLibraryViewSettings } from '../utils/settings';
 
 /** Views that only show the menu, not the toolbar buttons */
@@ -56,6 +59,7 @@ const LibraryToolbar: FC = () => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const setLibraryViewSettings = setViewSettings ?? ((action: SetStateAction<LibraryViewSettings>) => { /* no-op */ });
     const { itemType, isPaginationEnabled, isBtnPlayAllEnabled, isBtnQueueEnabled, isBtnShuffleEnabled, isBtnSortEnabled, isBtnFilterEnabled, isBtnNewCollectionEnabled, isBtnNewPlaylistEnabled, isBtnGridListEnabled } = content ?? {};
+    const cinemaBrowse = isCinemaBrowse(collectionType, viewType);
 
     const isSmallScreen = useMediaQuery(t => t.breakpoints.up('sm'));
 
@@ -95,6 +99,7 @@ const LibraryToolbar: FC = () => {
     if (!isLibraryPath) return null;
 
     return (
+        <>
         <Toolbar
             variant='dense'
             className='padded-left padded-right'
@@ -104,10 +109,16 @@ const LibraryToolbar: FC = () => {
                 alignItems: 'center'
             }}
         >
-            <LibraryViewMenu />
+            {!cinemaBrowse && <LibraryViewMenu />}
+            {cinemaBrowse && (
+                <h1 className='cinema-browse-title'>
+                    {collectionType === CollectionType.Tvshows ? 'TV Shows' : 'Movies'}
+                </h1>
+            )}
 
             {!MENU_ONLY_VIEWS.includes(viewType) && (
                 <>
+                    {!cinemaBrowse && (
                     <Box
                         sx={{
                             display: 'flex',
@@ -151,6 +162,7 @@ const LibraryToolbar: FC = () => {
                             </Button>
                         )}
                     </Box>
+                    )}
 
                     <Stack
                         direction='row'
@@ -182,6 +194,7 @@ const LibraryToolbar: FC = () => {
                                 }
                             }}
                         >
+                            {(!cinemaBrowse && (isBtnPlayAllEnabled || isBtnShuffleEnabled || isBtnQueueEnabled)) && (
                             <ButtonGroup
                                 variant='contained'
                                 size={isSmallScreen ? undefined : 'small'}
@@ -219,6 +232,7 @@ const LibraryToolbar: FC = () => {
                                     />
                                 )}
                             </ButtonGroup>
+                            )}
 
                             {isBtnNewCollectionEnabled && canCreateCollections && (
                                 <NewCollectionButton isTextVisible={isSmallScreen} queryKey={allItemsQueryKey} />
@@ -274,6 +288,8 @@ const LibraryToolbar: FC = () => {
                 </>
             )}
         </Toolbar>
+        {cinemaBrowse && <GenreChipRow />}
+        </>
     );
 };
 

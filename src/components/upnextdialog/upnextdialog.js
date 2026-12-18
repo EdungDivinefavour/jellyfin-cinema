@@ -7,6 +7,7 @@ import focusManager from '../focusManager';
 import globalize from '../../lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import itemHelper from '../itemHelper';
+import { previewStillUrl } from '../homesections/cinemaMeta';
 
 import './upnextdialog.scss';
 import '../../elements/emby-button/emby-button';
@@ -17,29 +18,27 @@ const transitionEndEventName = dom.whichTransitionEvent();
 function getHtml() {
     let html = '';
 
-    html += '<div class="flex flex-direction-column flex-grow">';
+    html += '<div class="cinema-upnext__thumb" aria-hidden="true"></div>';
+    html += '<div class="cinema-upnext__body flex flex-direction-column flex-grow">';
 
-    html += '<h2 class="upNextDialog-nextVideoText" style="margin:.25em 0;">&nbsp;</h2>';
+    html += '<p class="upNextDialog-nextVideoText cinema-upnext__kicker">&nbsp;</p>';
 
-    html += '<h3 class="upNextDialog-title" style="margin:.25em 0 .5em;"></h3>';
+    html += '<h3 class="upNextDialog-title cinema-upnext__title"></h3>';
 
-    html += '<div class="flex flex-direction-row upNextDialog-mediainfo">';
+    html += '<div class="flex flex-direction-row upNextDialog-mediainfo hide">';
     html += '</div>';
 
-    html += '<div class="flex flex-direction-row upNextDialog-buttons" style="margin-top:1em;">';
+    html += '<div class="flex flex-direction-row upNextDialog-buttons cinema-upnext__actions">';
 
-    html += '<button type="button" is="emby-button" class="raised raised-mini btnStartNow upNextDialog-button">';
-    html += globalize.translate('HeaderStartNow');
+    html += '<button type="button" is="emby-button" class="cinema-btn cinema-btn--play raised raised-mini btnStartNow upNextDialog-button">';
+    html += globalize.translate('Play');
     html += '</button>';
 
-    html += '<button type="button" is="emby-button" class="raised raised-mini btnHide upNextDialog-button">';
+    html += '<button type="button" is="emby-button" class="cinema-btn cinema-btn--ghost raised raised-mini btnHide upNextDialog-button">';
     html += globalize.translate('Hide');
     html += '</button>';
 
-    // buttons
     html += '</div>';
-
-    // main
     html += '</div>';
 
     return html;
@@ -75,19 +74,30 @@ function fillItem(item) {
 
     const elem = instance.options.parent;
 
-    elem.querySelector('.upNextDialog-mediainfo').innerHTML = mediaInfo.getPrimaryMediaInfoHtml(item, {
-        criticRating: true,
-        originalAirDate: false,
-        starRating: true,
-        subtitles: false
-    });
-
-    let title = itemHelper.getDisplayName(item);
-    if (item.SeriesName) {
-        title = item.SeriesName + ' - ' + title;
+    const mediaInfoElem = elem.querySelector('.upNextDialog-mediainfo');
+    if (mediaInfoElem) {
+        mediaInfoElem.innerHTML = mediaInfo.getPrimaryMediaInfoHtml(item, {
+            criticRating: false,
+            originalAirDate: false,
+            starRating: false,
+            subtitles: false
+        });
+        mediaInfoElem.classList.add('hide');
     }
 
-    elem.querySelector('.upNextDialog-title').innerText = title || '';
+    const thumb = elem.querySelector('.cinema-upnext__thumb');
+    if (thumb) {
+        const apiClient = ServerConnections.getApiClient(item.ServerId || item);
+        const src = apiClient ? previewStillUrl(apiClient, item, 480) : undefined;
+        thumb.innerHTML = src ? `<img src="${src}" alt="">` : '';
+    }
+
+    const episodeTitle = itemHelper.getDisplayName(item);
+    const title = item.SeriesName ?
+        `${item.SeriesName} — ${episodeTitle}` :
+        (episodeTitle || '');
+
+    elem.querySelector('.upNextDialog-title').innerText = title;
 
     instance.itemType = item.Type;
 
@@ -120,6 +130,7 @@ async function init(instance, options) {
 
     options.parent.classList.add('hide');
     options.parent.classList.add('upNextDialog');
+    options.parent.classList.add('cinema-upnext');
     options.parent.classList.add('upNextDialog-hidden');
 
     fillItem.call(instance, options.nextItem);

@@ -1,7 +1,7 @@
 import React, { type ChangeEvent, type FC, useCallback, useRef } from 'react';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import AlphaPicker from 'components/alphaPicker/AlphaPickerComponent';
 import Input from 'elements/emby-input/Input';
-import globalize from 'lib/globalize';
 import layoutManager from 'components/layoutManager';
 import browser from 'scripts/browser';
 import 'material-design-icons-iconfont';
@@ -18,6 +18,7 @@ const SearchFields: FC<SearchFieldsProps> = ({
     query
 }) => {
     const inputRef = useRef<HTMLInputElement>(null);
+    const isDesktopNavSearch = useMediaQuery('(min-width: 960px)') && !layoutManager.tv;
 
     const onAlphaPicked = useCallback((e: Event) => {
         const value = (e as CustomEvent).detail.value;
@@ -35,8 +36,8 @@ const SearchFields: FC<SearchFieldsProps> = ({
     }, [ onSearch ]);
 
     return (
-        <div className='padded-left padded-right searchFields'>
-            <div className='searchFieldsInner flex align-items-center justify-content-center'>
+        <div className='padded-left padded-right searchFields cinema-search-fields'>
+            <div className='searchFieldsInner flex align-items-center'>
                 <span className='searchfields-icon material-icons search' aria-hidden='true' />
                 <div
                     className='inputContainer flex-grow'
@@ -46,12 +47,12 @@ const SearchFields: FC<SearchFieldsProps> = ({
                         ref={inputRef}
                         id='searchTextInput'
                         className='searchfields-txtSearch'
-                        type='text'
+                        type='search'
                         data-keyboard='true'
-                        placeholder={globalize.translate('Search')}
+                        placeholder='Search titles, people, genres'
                         autoComplete='off'
                         // eslint-disable-next-line jsx-a11y/no-autofocus
-                        autoFocus
+                        autoFocus={!isDesktopNavSearch}
                         value={query}
                         onChange={onChange}
                     />

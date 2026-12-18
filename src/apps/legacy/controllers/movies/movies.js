@@ -9,6 +9,7 @@ import { ServerConnections } from 'lib/jellyfin-apiclient';
 import Events from 'utils/events';
 import { playbackManager } from 'components/playback/playbackmanager';
 import { getFilterStatus, setFilterStatus } from 'components/filterdialog/filterIndicator';
+import { renderCinemaGenreChips } from 'components/library/cinemaGenreChips';
 
 import 'elements/emby-itemscontainer/emby-itemscontainer';
 
@@ -281,6 +282,25 @@ export default function (view, params, tabContent, options) {
 
         tabElement.querySelector('.btnPlayAll').addEventListener('click', playAll);
         tabElement.querySelector('.btnShuffle')?.addEventListener('click', shuffle);
+
+        const chipRow = tabElement.querySelector('.cinema-chip-row');
+        if (chipRow) {
+            const refreshChips = () => {
+                void renderCinemaGenreChips({
+                    row: chipRow,
+                    parentId: params.topParentId,
+                    collectionType: 'movies',
+                    includeItemTypes: 'Movie',
+                    query,
+                    onChange: () => {
+                        userSettings.saveQuerySettings(savedQueryKey, query);
+                        itemsContainer.refreshItems();
+                    }
+                });
+            };
+            refreshChips();
+            this.refreshCinemaChips = refreshChips;
+        }
     };
 
     let itemsContainer = tabContent.querySelector('.itemsContainer');
@@ -322,6 +342,7 @@ export default function (view, params, tabContent, options) {
                 query.StartIndex = 0;
                 userSettings.saveQuerySettings(savedQueryKey, query);
                 itemsContainer.refreshItems();
+                this.refreshCinemaChips?.();
             });
             filterDialog.show();
         });

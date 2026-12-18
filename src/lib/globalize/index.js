@@ -41,19 +41,14 @@ export function getCurrentDateTimeLocale() {
 }
 
 export function getDefaultLanguage() {
-    const culture = document.documentElement.getAttribute('data-culture');
-    if (culture) {
-        return culture;
-    }
+    const culture = document.documentElement.getAttribute('data-culture')
+        || navigator.language
+        || navigator.userLanguage
+        || navigator.languages?.[0]
+        || FALLBACK_CULTURE;
 
-    if (navigator.language) {
-        return navigator.language;
-    }
-    if (navigator.userLanguage) {
-        return navigator.userLanguage;
-    }
-    if (navigator.languages?.length) {
-        return navigator.languages[0];
+    if (typeof culture === 'string' && culture) {
+        return culture;
     }
 
     return FALLBACK_CULTURE;
@@ -65,6 +60,9 @@ export function getIsRTL() {
 
 function checkAndProcessDir(culture) {
     isRTL = false;
+    if (!culture || typeof culture !== 'string') {
+        culture = FALLBACK_CULTURE;
+    }
     for (const lang of RTL_LANGS) {
         if (culture.includes(lang)) {
             isRTL = true;
@@ -120,7 +118,11 @@ export function updateCurrentCulture() {
     } else {
         currentDateTimeCulture = currentCulture;
     }
-    updateLocale(currentDateTimeCulture);
+    try {
+        updateLocale(currentDateTimeCulture);
+    } catch (err) {
+        console.warn('[Cinema] failed to update date locale', err);
+    }
 
     ensureTranslations(currentCulture);
 }
@@ -147,6 +149,9 @@ function ensureTranslation(translationInfo, culture) {
 }
 
 export function normalizeLocaleName(culture) {
+    if (!culture || typeof culture !== 'string') {
+        return FALLBACK_CULTURE;
+    }
     return culture.replace('_', '-').toLowerCase();
 }
 

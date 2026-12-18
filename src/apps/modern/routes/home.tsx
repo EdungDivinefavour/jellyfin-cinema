@@ -6,6 +6,7 @@ import globalize from '../../../lib/globalize';
 import { clearBackdrop } from '../../../components/backdrop/backdrop';
 import layoutManager from '../../../components/layoutManager';
 import Page from '../../../components/Page';
+import CinemaFooter from '../components/CinemaFooter';
 import { EventType } from 'constants/eventType';
 import Events from 'utils/events';
 
@@ -144,14 +145,22 @@ const Home = () => {
     }, [ onResume, onSetTabs ]);
 
     useEffect(() => {
+        document.body.classList.add('cinema-cinema-home');
+        if (initialTabIndex === 1) {
+            document.body.classList.add('cinema-cinema-mylist');
+        } else {
+            document.body.classList.remove('cinema-cinema-mylist');
+        }
+
         if (documentRef.current?.querySelector('.headerTabs')) {
             renderHome();
         }
 
         return () => {
+            document.body.classList.remove('cinema-cinema-home', 'cinema-cinema-mylist');
             onPause();
         };
-    }, [onPause, renderHome]);
+    }, [initialTabIndex, onPause, renderHome]);
 
     useEffect(() => {
         const doc = documentRef.current;
@@ -176,9 +185,11 @@ const Home = () => {
             >
                 <div className='tabContent pageTabContent' id='homeTab' data-index='0'>
                     <div className='sections'></div>
+                    <CinemaFooter embedded />
                 </div>
                 <div className='tabContent pageTabContent' id='favoritesTab' data-index='1'>
                     <div className='sections'></div>
+                    <CinemaFooter embedded />
                 </div>
             </Page>
         </div>

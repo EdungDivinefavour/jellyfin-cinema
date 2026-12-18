@@ -237,6 +237,20 @@
 
 .headerTop {
     padding: 0.54em 0;
+    min-height: 72px;
+}
+
+.cinema-nav-links {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    margin-left: 20px;
+}
+
+@media (max-width: 960px) {
+    .skinHeader .cinema-nav-links {
+        display: none;
+    }
 }
 
 .sectionTabs {
@@ -1376,7 +1390,7 @@ div:not(.sectionTitleContainer-cards) > .sectionTitle-cards {
 }
 
 .button-accent-flat {
-    color: #00a4dc !important;
+    color: var(--jf-palette-primary-main, #e50914) !important;
 }
 
 .clearLink {

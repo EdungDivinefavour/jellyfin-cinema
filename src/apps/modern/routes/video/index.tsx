@@ -17,6 +17,7 @@ const VideoPage: FC = () => {
     const documentRef = useRef<Document>(document);
     const [ isVisible, setIsVisible ] = useState(true);
     const [ videoTitle, setVideoTitle ] = useState<string>('');
+    const [ videoTime, setVideoTime ] = useState<string>('');
 
     const onShowVideoOsd = (_e: Event, isShowing: boolean) => {
         setIsVisible(isShowing);
@@ -26,26 +27,40 @@ const VideoPage: FC = () => {
         setVideoTitle(title);
     };
 
+    const onTimeChange = (_e: Event, current: string, duration: string) => {
+        if (current && duration) {
+            setVideoTime(`${current} / ${duration}`);
+        } else {
+            setVideoTime(current || duration || '');
+        }
+    };
+
     useEffect(() => {
         const doc = documentRef.current;
 
         if (doc) {
             Events.on(doc, EventType.SHOW_VIDEO_OSD, onShowVideoOsd);
             Events.on(doc, EventType.VIDEO_TITLE_CHANGE, onTitleChange);
+            Events.on(doc, EventType.VIDEO_TIME_CHANGE, onTimeChange);
         }
 
         return () => {
             if (doc) {
                 Events.off(doc, EventType.SHOW_VIDEO_OSD, onShowVideoOsd);
                 Events.off(doc, EventType.VIDEO_TITLE_CHANGE, onTitleChange);
+                Events.off(doc, EventType.VIDEO_TIME_CHANGE, onTimeChange);
             }
         };
     }, []);
+
+    const reduceMotion = typeof window !== 'undefined'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     return (
         <>
             <Fade
                 in={isVisible}
+                timeout={reduceMotion ? 0 : undefined}
                 easing='fade-out'
             >
                 <Box
@@ -56,7 +71,9 @@ const VideoPage: FC = () => {
                         left: 0,
                         right: 0,
                         color: 'white',
-                        pointerEvents: 'unset !important'
+                        pointerEvents: 'unset !important',
+                        background: 'linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent) !important',
+                        minHeight: '72px'
                     }}
                 >
                     <AppToolbar
@@ -72,7 +89,12 @@ const VideoPage: FC = () => {
                         }
                         className='videoOsd-appBar'
                     >
-                        <Typography>{videoTitle}</Typography>
+                        <Box className='cinema-osd-title'>
+                            <Typography className='cinema-osd-title__name' component='div'>{videoTitle}</Typography>
+                            {videoTime ? (
+                                <Typography className='cinema-osd-title__time' component='p'>{videoTime}</Typography>
+                            ) : null}
+                        </Box>
                     </AppToolbar>
                 </Box>
             </Fade>

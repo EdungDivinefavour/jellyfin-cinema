@@ -52,7 +52,7 @@ class SkipSegment extends PlaybackSubscriber {
             let buttonHtml = '';
 
             // FIXME: Move skip button to the video OSD
-            buttonHtml += '<div class="skip-button-container"><button is="emby-button" class="skip-button hide skip-button-hidden"></button></div>';
+            buttonHtml += '<div class="skip-button-container"><button is="emby-button" class="skip-button cinema-skip hide skip-button-hidden"></button></div>';
 
             document.body.insertAdjacentHTML('beforeend', buttonHtml);
 

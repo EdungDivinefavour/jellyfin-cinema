@@ -25,7 +25,7 @@ const Search: FC = () => {
         <Page
             id='searchPage'
             title={globalize.translate('Search')}
-            className='mainAnimatedPage libraryPage allLibraryPage noSecondaryNavPage'
+            className='mainAnimatedPage libraryPage allLibraryPage noSecondaryNavPage cinema-search'
         >
             <SearchFields query={query} onSearch={setQuery} />
             {!debouncedQuery ? (

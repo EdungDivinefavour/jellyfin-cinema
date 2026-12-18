@@ -19,6 +19,8 @@ interface GenresParams {
     /** Filter by the first letter of the genre name; '#' matches everything sorting before 'A'. */
     alphabet?: string | null;
     userId?: string;
+    /** Override page size. Chip rows use 24; the genres tab keeps GENRES_PAGE_SIZE. */
+    limit?: number;
 }
 
 const fetchGenres = async (
@@ -34,30 +36,33 @@ const fetchGenres = async (
 export const getGenresQuery = (
     api?: Api,
     params: GenresParams = {}
-) => infiniteQueryOptions({
-    queryKey: ['Genres', params.parentId, params.includeItemTypes, params.alphabet],
-    queryFn: ({ pageParam, signal }) => fetchGenres(
-        api!,
-        {
-            userId: params.userId,
-            includeItemTypes: params.includeItemTypes,
-            parentId: params.parentId ?? undefined,
-            sortBy: [ItemSortBy.SortName],
-            sortOrder: [SortOrder.Ascending],
-            nameLessThan: params.alphabet === '#' ? 'A' : undefined,
-            nameStartsWith: params.alphabet === '#' ? undefined : (params.alphabet ?? undefined),
-            enableTotalRecordCount: false,
-            startIndex: pageParam * GENRES_PAGE_SIZE,
-            limit: GENRES_PAGE_SIZE
-        },
-        { signal }
-    ),
-    initialPageParam: 0,
-    // Stop once a page returns fewer items than requested (cheaper than enabling total record count)
-    getNextPageParam: (lastPage, allPages) =>
-        (lastPage?.Items?.length ?? 0) < GENRES_PAGE_SIZE ? undefined : allPages.length,
-    enabled: !!api && !!params.userId && !!params.parentId
-});
+) => {
+    const pageSize = params.limit ?? GENRES_PAGE_SIZE;
+    return infiniteQueryOptions({
+        queryKey: ['Genres', params.parentId, params.includeItemTypes, params.alphabet, pageSize],
+        queryFn: ({ pageParam, signal }) => fetchGenres(
+            api!,
+            {
+                userId: params.userId,
+                includeItemTypes: params.includeItemTypes,
+                parentId: params.parentId ?? undefined,
+                sortBy: [ItemSortBy.SortName],
+                sortOrder: [SortOrder.Ascending],
+                nameLessThan: params.alphabet === '#' ? 'A' : undefined,
+                nameStartsWith: params.alphabet === '#' ? undefined : (params.alphabet ?? undefined),
+                enableTotalRecordCount: false,
+                startIndex: pageParam * pageSize,
+                limit: pageSize
+            },
+            { signal }
+        ),
+        initialPageParam: 0,
+        // Stop once a page returns fewer items than requested (cheaper than enabling total record count)
+        getNextPageParam: (lastPage, allPages) =>
+            (lastPage?.Items?.length ?? 0) < pageSize ? undefined : allPages.length,
+        enabled: !!api && !!params.userId && !!params.parentId
+    });
+};
 
 /** Hook for fetching genres. */
 export const useGenres = (params?: GenresParams) => {

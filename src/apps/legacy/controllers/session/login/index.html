@@ -1,8 +1,19 @@
 <div id="loginPage" data-role="page" class="page standalonePage backdropPage" data-backbutton="false" data-backdroptype="splashscreen">
     <div class="padded-left padded-right padded-bottom-page margin-auto-y">
+        <div class="cinema-login-brand">
+            <span class="cinema-wordmark cinema-wordmark--lg">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="26" height="26">
+                    <path d="M12 2c.5 2.6 1.4 4.6 3.1 6.6 1.5 1.8 2.8 3.4 2.8 5.5A5.9 5.9 0 0 1 12 20a5.9 5.9 0 0 1-5.9-5.9c0-2.1 1.3-3.7 2.8-5.5C10.6 6.6 11.5 4.6 12 2Z" fill="#E50914"/>
+                    <path d="M12 9.4c.25 1.4.8 2.4 1.75 3.5.75.85 1.35 1.55 1.35 2.5A3.1 3.1 0 0 1 12 18.5a3.1 3.1 0 0 1-3.1-3.1c0-.95.6-1.65 1.35-2.5.95-1.1 1.5-2.1 1.75-3.5Z" fill="#ffffff" opacity=".3"/>
+                </svg>
+                Jellyfin
+            </span>
+            <h1>Lights down.</h1>
+            <p>${HeaderPleaseSignIn}</p>
+        </div>
         <form class="manualLoginForm margin-auto-x hide">
             <div class="padded-left padded-right flex align-items-center justify-content-center">
-                <h1 class="sectionTitle">${HeaderPleaseSignIn}</h1>
+                <h1 class="sectionTitle hide">${HeaderPleaseSignIn}</h1>
             </div>
             <div class="inputContainer">
                 <input is="emby-input" type="text" id="txtManualName" required="required" label="${LabelUser}" autocomplete="username" autocapitalize="off" />
@@ -28,27 +39,31 @@
             </div>
         </form>
 
-        <div class="visualLoginForm" style="text-align: center;">
-            <h1 style="margin-top:1em;">${HeaderPleaseSignIn}</h1>
-            <div id="divUsers" class="itemsContainer vertical-wrap centered"></div>
+        <div class="visualLoginForm cinema-who" style="text-align: center;">
+            <h1 style="margin-top:1em;">Who’s watching?</h1>
+            <p class="sub" style="color:#b3b3b3;margin:0 auto 8px;max-width:42ch;">Each seat keeps its own continue watching, list, and ratings.</p>
+            <div id="divUsers" class="cinema-who__grid"></div>
         </div>
 
-        <div class="readOnlyContent" style="margin: .5em auto 1em;">
-            <button is="emby-button" type="button" class="raised cancel block btnManual">
-                <span>${ButtonManualLogin}</span>
-            </button>
+        <div class="readOnlyContent cinema-who__more" style="margin: .5em auto 1em;">
+            <button type="button" class="cinema-who__manage">Manage profiles</button>
+            <div class="cinema-who__extras hide">
+                <button is="emby-button" type="button" class="cinema-who__link btnManual">
+                    <span>${ButtonManualLogin}</span>
+                </button>
 
-            <button is="emby-button" type="button" class="raised cancel block btnQuick hide">
-                <span>${ButtonUseQuickConnect}</span>
-            </button>
+                <button is="emby-button" type="button" class="cinema-who__link btnQuick hide">
+                    <span>${ButtonUseQuickConnect}</span>
+                </button>
 
-            <button is="emby-button" type="button" class="raised cancel block btnForgotPassword">
-                <span>${ButtonForgotPassword}</span>
-            </button>
+                <button is="emby-button" type="button" class="cinema-who__link btnForgotPassword">
+                    <span>${ButtonForgotPassword}</span>
+                </button>
 
-            <button is="emby-button" type="button" class="raised block btnSelectServer">
-                <span>${ButtonChangeServer}</span>
-            </button>
+                <button is="emby-button" type="button" class="cinema-who__link btnSelectServer">
+                    <span>${ButtonChangeServer}</span>
+                </button>
+            </div>
 
             <div class="loginDisclaimerContainer">
                 <div class="loginDisclaimer"></div>

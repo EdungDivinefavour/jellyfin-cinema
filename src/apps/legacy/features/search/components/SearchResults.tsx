@@ -26,7 +26,12 @@ const SearchResults: FC<SearchResultsProps> = ({
 
     if (isPending) return <Loading />;
 
-    if (!data?.length) {
+    const cinemaTitles = new Set(['Movies', 'Shows', 'People']);
+    const sections = collectionType ?
+        (data || []) :
+        (data || []).filter(section => cinemaTitles.has(section.title));
+
+    if (!sections.length) {
         return (
             <div className='noItemsMessage centerMessage'>
                 {globalize.translate('SearchResultsEmpty', query)}
@@ -48,6 +53,7 @@ const SearchResults: FC<SearchResultsProps> = ({
                 key={`${section.title}-${index}`}
                 title={globalize.translate(section.title)}
                 items={section.items}
+                className={section.title === 'People' ? 'cinema-search-people' : undefined}
                 cardOptions={{
                     shape: CardShape.AutoOverflow,
                     scalable: true,
@@ -63,7 +69,7 @@ const SearchResults: FC<SearchResultsProps> = ({
 
     return (
         <div className={'searchResults padded-top padded-bottom-page'}>
-            {data.map((section, index) => renderSection(section, index))}
+            {sections.map((section, index) => renderSection(section, index))}
         </div>
     );
 };

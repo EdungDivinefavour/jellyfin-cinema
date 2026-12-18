@@ -10,7 +10,6 @@ import { getQuickConnectEnabledQuery } from '@/hooks/useQuickConnect';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import { appHost } from 'components/apphost';
 import appSettings from 'scripts/settings/appSettings';
-import dom from 'utils/dom';
 import loading from 'components/loading/loading';
 import layoutManager from 'components/layoutManager';
 import libraryMenu from 'scripts/libraryMenu';
@@ -34,11 +33,59 @@ domPurify.setConfig({
 });
 
 const enableFocusTransform = !browser.slow && !browser.edge;
+const LAST_WHO_KEY = 'cinemaWhoLastUser';
+
+function rememberWhoUser(result) {
+    const user = result?.User;
+    if (!user?.Name) return;
+    try {
+        localStorage.setItem(LAST_WHO_KEY, JSON.stringify({
+            Id: user.Id,
+            Name: user.Name,
+            HasPassword: user.HasPassword !== false,
+            ServerId: result.ServerId
+        }));
+    } catch {
+        // ignore quota / private mode
+    }
+}
+
+function lastWhoUser() {
+    try {
+        const raw = localStorage.getItem(LAST_WHO_KEY);
+        if (!raw) return null;
+        const user = JSON.parse(raw);
+        return user?.Name ? user : null;
+    } catch {
+        return null;
+    }
+}
+
+function resolveLoginServerId(paramServerId) {
+    if (paramServerId) return paramServerId;
+    return ServerConnections.getLastUsedServer()?.Id
+        || ServerConnections.currentApiClient()?.serverId()
+        || undefined;
+}
+
+function resolveLoginApi(serverId) {
+    return ServerConnections.getApi(serverId) || ServerConnections.getApi();
+}
+
+function mergeWhoUsers(publicUsers) {
+    const users = Array.isArray(publicUsers) ? publicUsers.slice() : [];
+    const last = lastWhoUser();
+    if (last && !users.some(user => user.Id === last.Id || user.Name === last.Name)) {
+        users.unshift(last);
+    }
+    return users;
+}
 
 async function authenticateUserByName(page, serverId, url, username, password) {
     loading.show();
     try {
-        const api = ServerConnections.getApi(serverId);
+        const api = resolveLoginApi(serverId);
+        if (!api) throw new Error('No login API');
         const { data: result } = await getAuthenticationApi(api).authenticateUserByName({
             authenticateUserByName: {
                 Username: username,
@@ -71,7 +118,7 @@ async function authenticateUserByName(page, serverId, url, username, password) {
  * @param {string} targetUrl The URL to redirect to after authentication
  */
 async function authenticateQuickConnect(serverId, targetUrl) {
-    const api = ServerConnections.getApi(serverId);
+    const api = resolveLoginApi(serverId);
     const authenticationApi = getAuthenticationApi(api);
 
     try {
@@ -146,6 +193,7 @@ async function authenticateQuickConnect(serverId, targetUrl) {
 async function onLoginSuccessful(result, url) {
     const serverId = result.ServerId;
     if (!serverId) throw new Error('serverId is required');
+    rememberWhoUser(result);
     // Update the state of the legacy ApiClient
     const apiClient = ServerConnections.getOrCreateApiClient(serverId);
     await apiClient.onAuthenticated(apiClient, result);
@@ -160,6 +208,8 @@ function showManualForm(context, showCancel, focusPassword) {
     context.querySelector('.manualLoginForm').classList.remove('hide');
     context.querySelector('.visualLoginForm').classList.add('hide');
     context.querySelector('.btnManual').classList.add('hide');
+    context.querySelector('.cinema-who__manage')?.classList.add('hide');
+    context.querySelector('.cinema-who__extras')?.classList.remove('hide');
 
     if (focusPassword) {
         context.querySelector('#txtManualPassword').focus();
@@ -174,12 +224,21 @@ function showManualForm(context, showCancel, focusPassword) {
     }
 }
 
+function userInitials(name) {
+    return (name || '?')
+        .split(/\s+/)
+        .map(part => part.charAt(0))
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+}
+
 function loadUserList(context, serverId, users) {
     let html = '';
+    const tones = ['tone-a', 'tone-b', 'tone-c', 'tone-d'];
 
-    for (const user of users) {
-        // TODO move card creation code to Card component
-        let cssClass = 'card squareCard scalableCard squareCard-scalable';
+    for (const [index, user] of users.entries()) {
+        let cssClass = 'cinema-who__user';
 
         if (layoutManager.tv) {
             cssClass += ' show-focus';
@@ -189,32 +248,20 @@ function loadUserList(context, serverId, users) {
             }
         }
 
-        const cardBoxCssClass = 'cardBox cardBox-bottompadded';
-        html += '<button type="button" class="' + cssClass + '">';
-        html += '<div class="' + cardBoxCssClass + '">';
-        html += '<div class="cardScalable">';
-        html += '<div class="cardPadder cardPadder-square"></div>';
-        html += `<div class="cardContent" data-haspw="${user.HasPassword}" data-username="${user.Name}" data-userid="${user.Id}">`;
+        html += `<button type="button" class="${cssClass}" data-haspw="${user.HasPassword}" data-username="${user.Name}" data-userid="${user.Id}">`;
 
-        const api = ServerConnections.getApi(serverId);
+        const api = resolveLoginApi(serverId);
         const dpr = window?.devicePixelRatio || 1;
         const imgUrl = api ?
             getImageApi(api).getUserImageUrl(user, { width: Math.round(300 * dpr) }) :
             undefined;
         if (imgUrl) {
-            html += '<div class="cardImageContainer coveredImage" style="background-image:url(\'' + imgUrl + "');\"></div>";
+            html += `<div class="cinema-who__face" style="background-image:url('${imgUrl}');"></div>`;
         } else {
-            html += `<div class="cardImage flex align-items-center justify-content-center ${getDefaultBackgroundClass()}">`;
-            html += '<span class="material-icons cardImageIcon person" aria-hidden="true"></span>';
-            html += '</div>';
+            html += `<div class="cinema-who__face ${tones[index % tones.length]} ${getDefaultBackgroundClass(user.Name)}">${userInitials(user.Name)}</div>`;
         }
 
-        html += '</div>';
-        html += '</div>';
-        html += '<div class="cardFooter visualCardBox-cardFooter">';
-        html += '<div class="cardText singleCardText cardTextCentered">' + user.Name + '</div>';
-        html += '</div>';
-        html += '</div>';
+        html += `<div class="cinema-who__name">${user.Name}</div>`;
         html += '</button>';
     }
 
@@ -222,6 +269,10 @@ function loadUserList(context, serverId, users) {
 }
 
 export default function (view, params) {
+    function getServerId() {
+        return resolveLoginServerId(params.serverid);
+    }
+
     function getTargetUrl() {
         if (params.url) {
             try {
@@ -237,6 +288,8 @@ export default function (view, params) {
     function showVisualForm() {
         view.querySelector('.visualLoginForm').classList.remove('hide');
         view.querySelector('.manualLoginForm').classList.add('hide');
+        view.querySelector('.cinema-who__manage')?.classList.remove('hide');
+        view.querySelector('.cinema-who__extras')?.classList.add('hide');
         view.querySelector('.btnManual').classList.remove('hide');
 
         import('components/autoFocuser').then(({ default: autoFocuser }) => {
@@ -245,30 +298,28 @@ export default function (view, params) {
     }
 
     view.querySelector('#divUsers').addEventListener('click', function (e) {
-        const card = dom.parentWithClass(e.target, 'card');
-        const cardContent = card ? card.querySelector('.cardContent') : null;
+        const seat = e.target.closest('.cinema-who__user');
+        if (!seat || !view.querySelector('#divUsers').contains(seat)) return;
 
-        if (cardContent) {
-            const context = view;
-            const id = cardContent.getAttribute('data-userid');
-            const name = cardContent.getAttribute('data-username');
-            const haspw = cardContent.getAttribute('data-haspw');
+        const context = view;
+        const id = seat.getAttribute('data-userid');
+        const name = seat.getAttribute('data-username');
+        const haspw = seat.getAttribute('data-haspw');
 
-            if (id === 'manual') {
-                context.querySelector('#txtManualName').value = '';
-                showManualForm(context, true);
-            } else if (haspw == 'false') {
-                authenticateUserByName(context, params.serverid, getTargetUrl(), name, '');
-            } else {
-                context.querySelector('#txtManualName').value = name;
-                context.querySelector('#txtManualPassword').value = '';
-                showManualForm(context, true, true);
-            }
+        if (id === 'manual') {
+            context.querySelector('#txtManualName').value = '';
+            showManualForm(context, true);
+        } else if (haspw == 'false') {
+            authenticateUserByName(context, getServerId(), getTargetUrl(), name, '');
+        } else {
+            context.querySelector('#txtManualName').value = name;
+            context.querySelector('#txtManualPassword').value = '';
+            showManualForm(context, true, true);
         }
     });
     view.querySelector('.manualLoginForm').addEventListener('submit', function (e) {
         appSettings.enableAutoLogin(view.querySelector('.chkRememberLogin').checked);
-        authenticateUserByName(view, params.serverid, getTargetUrl(), view.querySelector('#txtManualName').value, view.querySelector('#txtManualPassword').value);
+        authenticateUserByName(view, getServerId(), getTargetUrl(), view.querySelector('#txtManualName').value, view.querySelector('#txtManualPassword').value);
         e.preventDefault();
         return false;
     });
@@ -277,12 +328,15 @@ export default function (view, params) {
     });
     view.querySelector('.btnCancel').addEventListener('click', showVisualForm);
     view.querySelector('.btnQuick').addEventListener('click', function () {
-        authenticateQuickConnect(params.serverid, getTargetUrl());
+        authenticateQuickConnect(getServerId(), getTargetUrl());
         return false;
     });
     view.querySelector('.btnManual').addEventListener('click', function () {
         view.querySelector('#txtManualName').value = '';
         showManualForm(view, true);
+    });
+    view.querySelector('.cinema-who__manage')?.addEventListener('click', function () {
+        view.querySelector('.cinema-who__extras')?.classList.toggle('hide');
     });
     view.querySelector('.btnSelectServer').addEventListener('click', function () {
         Dashboard.selectServer();
@@ -296,7 +350,25 @@ export default function (view, params) {
             view.querySelector('.btnSelectServer').classList.add('hide');
         }
 
-        const api = ServerConnections.getApi(params.serverid);
+        const serverId = getServerId();
+        const api = resolveLoginApi(serverId);
+
+        const showWhoUsers = (publicUsers) => {
+            const users = mergeWhoUsers(publicUsers);
+            if (users.length) {
+                showVisualForm();
+                loadUserList(view, serverId, users);
+            } else {
+                view.querySelector('#txtManualName').value = '';
+                showManualForm(view, false, false);
+            }
+        };
+
+        if (!api) {
+            showWhoUsers([]);
+            loading.hide();
+            return;
+        }
 
         queryClient.query(getQuickConnectEnabledQuery(api))
             .then(enabled => {
@@ -308,17 +380,12 @@ export default function (view, params) {
                 console.debug('Failed to get QuickConnect status');
             });
 
-        queryClient.query(getPublicUsersQuery(api)).then(users => {
-            if (users.length) {
-                showVisualForm();
-                loadUserList(view, params.serverid, users);
-            } else {
-                view.querySelector('#txtManualName').value = '';
-                showManualForm(view, false, false);
-            }
-        }).finally(() => {
-            loading.hide();
-        });
+        queryClient.query(getPublicUsersQuery(api))
+            .then(showWhoUsers)
+            .catch(() => showWhoUsers([]))
+            .finally(() => {
+                loading.hide();
+            });
 
         queryClient.query(getBrandingOptionsQuery(api)).then(options => {
             const loginDisclaimer = view.querySelector('.loginDisclaimer');
@@ -337,6 +404,8 @@ export default function (view, params) {
                     elem.tabIndex = -1;
                 }
             }
+        }).catch(() => {
+            console.debug('Failed to load branding options');
         });
     });
     view.addEventListener('viewhide', function () {

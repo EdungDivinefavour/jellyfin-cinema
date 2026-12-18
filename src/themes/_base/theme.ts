@@ -8,14 +8,18 @@ export const DEFAULT_COLOR_SCHEME: ColorSystemOptions = {
     palette: {
         mode: 'dark',
         primary: {
-            main: '#00a4dc'
+            main: '#E50914',
+            dark: '#B20710',
+            light: '#F40612',
+            contrastText: '#ffffff'
         },
         secondary: {
-            main: '#00a4dc'
+            main: '#E50914',
+            contrastText: '#ffffff'
         },
         background: {
-            default: '#101010',
-            paper: '#202020'
+            default: '#000000',
+            paper: '#141414'
         },
         action: {
             selectedOpacity: 0.2
@@ -27,7 +31,7 @@ export const DEFAULT_COLOR_SCHEME: ColorSystemOptions = {
             main: '#c62828' // Red color
         },
         AppBar: {
-            defaultBg: '#202020'
+            defaultBg: '#141414'
         }
     }
 };
@@ -35,7 +39,7 @@ export const DEFAULT_COLOR_SCHEME: ColorSystemOptions = {
 /** The default customizations to the default MUI theme. */
 export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
     typography: {
-        fontFamily: '"Noto Sans", sans-serif',
+        fontFamily: '"Outfit", "Noto Sans", sans-serif',
         button: {
             textTransform: 'none'
         },

@@ -5,6 +5,8 @@ import { useLocation } from 'react-router-dom';
 import { useLocalStorage } from 'usehooks-ts';
 
 import { useGetItemsViewByType } from 'apps/modern/features/libraries/hooks/api/useItemsViewByType';
+import { useApi } from 'hooks/useApi';
+import { useUserViews } from 'hooks/api/useUserViews';
 import useCurrentTab from 'hooks/useCurrentTab';
 import { ItemDtoQueryResult } from 'types/base/models/item-dto-query-result';
 import { LibraryViewSettings } from 'types/library';
@@ -36,11 +38,15 @@ export const useLibrary = () => useContext(LibraryContext);
 export const LibraryProvider: FC<PropsWithChildren<unknown>> = ({ children }) => {
     const { pathname } = useLocation();
     const { libraryId, activeTab, settingsKey } = useCurrentTab();
+    const { user } = useApi();
+    const { data: userViews } = useUserViews({ userId: user?.Id });
 
     const route = useMemo(() => LibraryRoutes.find(({ path }) => path === pathname), [pathname]);
     const collectionType = route?.type;
     const isLibPath = isLibraryPath(pathname);
-    const id = libraryId ?? undefined;
+    const id = libraryId
+        || userViews?.Items?.find(view => view.CollectionType === collectionType)?.Id
+        || undefined;
 
     const content = useMemo(() => collectionType && getViewContent(collectionType, activeTab), [collectionType, activeTab]);
     const viewType = content?.viewType;
@@ -54,7 +60,7 @@ export const LibraryProvider: FC<PropsWithChildren<unknown>> = ({ children }) =>
 
     const itemsResult = useGetItemsViewByType(
         viewType,
-        libraryId,
+        id ?? libraryId,
         content?.itemType,
         viewSettings
     );

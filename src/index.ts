@@ -13,37 +13,18 @@ import { ServerConnections } from '@/lib/jellyfin-apiclient';
 import { appHost } from '@/components/apphost';
 import autoFocuser from '@/components/autoFocuser';
 import loading from '@/components/loading/loading';
-import { pluginManager } from '@/components/pluginManager';
-import { appRouter } from '@/components/router/appRouter';
 import { AppFeature } from '@/constants/appFeature';
 import { EventType } from '@/constants/eventType';
 import globalize from '@/lib/globalize';
 import { loadCoreDictionary } from '@/lib/globalize/loader';
 import getServerAddress from '@/lib/jellyfin-apiclient/utils/getServerAddress';
-import { initialize as initializeAutoCast } from '@/scripts/autocast';
 import browser from '@/scripts/browser';
 import keyboardNavigation from '@/scripts/keyboardNavigation';
 import { getPlugins } from '@/scripts/settings/webSettings';
 import taskButton from '@/scripts/taskbutton';
-import { pageClassOn, serverAddress } from '@/utils/dashboard';
 import Events from '@/utils/events';
 import { updateApiClientSdk } from '@/lib/jellyfin-apiclient/utils/compat';
 import { unregisterServiceWorkers } from '@/utils/serviceWorker';
-import { initializeServerConnections } from '@/scripts/serverNotifications';
-
-import RootApp from '@/RootApp';
-
-// Import the button webcomponent for use throughout the site
-// NOTE: This is a bit of a hack, files should ensure the component is imported before use
-import '@/elements/emby-button/emby-button';
-
-// Import auto-running components
-// NOTE: This is an anti-pattern
-import '@/components/playback/displayMirrorManager';
-import '@/components/playback/playerSelectionMenu';
-import '@/components/themeMediaPlayer';
-import '@/scripts/mouseManager';
-import '@/scripts/screensavermanager';
 
 // Import site styles
 import '@/styles/site.scss';
@@ -53,6 +34,28 @@ import '@/styles/detailtable.scss';
 import '@/styles/librarybrowser.scss';
 
 let root: ReturnType<typeof createRoot> | undefined;
+let didPaint = false;
+const PLUGIN_TIMEOUT_MS = 6000;
+const STARTUP_STEP_TIMEOUT_MS = 8000;
+const STARTUP_WATCHDOG_MS = 12000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = window.setTimeout(() => {
+            reject(new Error(`${label} timed out after ${ms}ms`));
+        }, ms);
+        promise.then(
+            value => {
+                window.clearTimeout(timer);
+                resolve(value);
+            },
+            err => {
+                window.clearTimeout(timer);
+                reject(err);
+            }
+        );
+    });
+}
 
 async function init() {
     // TODO: Remove this cleanup after users have migrated away from the service worker.
@@ -69,6 +72,29 @@ build: ${__JF_BUILD_VERSION__}`);
     window.Events = Events;
     window.TaskButton = taskButton;
 
+    // Initialize app host
+    await appHost.init();
+
+    try {
+        globalize.updateCurrentCulture();
+    } catch (err) {
+        console.warn('[Cinema] failed to set culture; using fallback', err);
+    }
+
+    void withTimeout(loadFonts(), STARTUP_STEP_TIMEOUT_MS, 'fonts')
+        .catch(err => console.warn('[Cinema] failed to load fonts', err));
+
+    if (browser.iOS) {
+        void import('@/styles/ios.scss').catch(err => {
+            console.warn('[Cinema] failed to load iOS styles', err);
+        });
+    }
+
+    await renderApp();
+    void import('@/elements/emby-button/emby-button');
+
+    const { pageClassOn, serverAddress } = await import('@/utils/dashboard');
+
     // Register handlers to update header classes
     pageClassOn('viewshow', 'standalonePage', function () {
         document.querySelector('.skinHeader')?.classList.add('noHeaderRight');
@@ -77,29 +103,29 @@ build: ${__JF_BUILD_VERSION__}`);
         document.querySelector('.skinHeader')?.classList.remove('noHeaderRight');
     });
 
-    // Initialize app host
-    await appHost.init();
-
-    // Find the correct server URL
     const lastServer = ServerConnections.getLastUsedServer();
     let serverUrl;
     if (lastServer) {
         serverUrl = getServerAddress(lastServer);
     } else {
-        serverUrl = await serverAddress();
+        try {
+            serverUrl = await withTimeout(Promise.resolve(serverAddress()), STARTUP_STEP_TIMEOUT_MS, 'server address');
+        } catch (err) {
+            console.warn('[Cinema] server discovery timed out', err);
+        }
     }
-    // Initialize the api client
     if (serverUrl) ServerConnections.initApiClient(serverUrl);
 
-    // Initialize automatic (default) cast target
-    initializeAutoCast();
+    void import('@/scripts/autocast').then(({ initialize }) => initialize());
 
-    // Load the translation dictionary
-    await loadCoreDictionary();
-    // Update localization on user changes
+    try {
+        await withTimeout(loadCoreDictionary(), STARTUP_STEP_TIMEOUT_MS, 'core dictionary');
+    } catch (err) {
+        console.warn('[Cinema] failed to load core dictionary', err);
+    }
+
     Events.on(ServerConnections, 'localusersignedin', globalize.updateCurrentCulture);
     Events.on(ServerConnections, 'localusersignedout', globalize.updateCurrentCulture);
-    // Update sdk language on language changes
     Events.on(document, EventType.LANGUAGE_CHANGE, () => {
         ServerConnections.getCurrentApiClientAsync()
             .then(updateApiClientSdk)
@@ -108,18 +134,21 @@ build: ${__JF_BUILD_VERSION__}`);
             });
     });
 
-    // Load the font styles
-    await loadFonts();
+    void Promise.allSettled([
+        import('@/components/playback/displayMirrorManager'),
+        import('@/components/playback/playerSelectionMenu'),
+        import('@/components/themeMediaPlayer'),
+        import('@/scripts/mouseManager'),
+        import('@/scripts/screensavermanager')
+    ]);
 
-    // Load iOS specific styles
-    if (browser.iOS) {
-        await import('@/styles/ios.scss');
-    }
-
-    // Load frontend plugins
     await loadPlugins();
 
-    // Register API request error handlers
+    const [{ appRouter }, { initializeServerConnections }] = await Promise.all([
+        import('@/components/router/appRouter'),
+        import('@/scripts/serverNotifications')
+    ]);
+
     ServerConnections.getApiClients().forEach(apiClient => {
         Events.off(apiClient, 'requestfail', appRouter.onRequestFail);
         Events.on(apiClient, 'requestfail', appRouter.onRequestFail);
@@ -129,16 +158,12 @@ build: ${__JF_BUILD_VERSION__}`);
         Events.on(apiClient, 'requestfail', appRouter.onRequestFail);
     });
 
-    // Start server notifications
     initializeServerConnections();
 
-    // Render the app
-    await renderApp();
+    void loadPlatformFeatures().catch(err => {
+        console.warn('[Cinema] failed to load platform features', err);
+    });
 
-    // Load platform specific features
-    await loadPlatformFeatures();
-
-    // Enable navigation controls
     keyboardNavigation.enable();
     autoFocuser.enable();
 }
@@ -160,6 +185,7 @@ async function loadFonts() {
 }
 
 async function loadPlugins() {
+    const { pluginManager } = await import('@/components/pluginManager');
     console.groupCollapsed('loading installed plugins');
     console.dir(pluginManager);
 
@@ -178,14 +204,21 @@ async function loadPlugins() {
         list = list.concat(window.NativeShell.getPlugins());
     }
 
-    try {
-        await Promise.all(list.map(plugin => pluginManager.loadPlugin(plugin)));
-        console.debug('finished loading plugins');
-    } catch (e) {
-        console.warn('failed loading plugins', e);
-    }
-
+    await Promise.all(list.map(plugin => loadPluginSafely(pluginManager, plugin)));
+    console.debug('finished loading plugins');
     console.groupEnd();
+}
+
+async function loadPluginSafely(pluginManager: { loadPlugin: (plugin: string) => unknown }, plugin: string) {
+    try {
+        await withTimeout(
+            Promise.resolve(pluginManager.loadPlugin(plugin)),
+            PLUGIN_TIMEOUT_MS,
+            `plugin ${plugin}`
+        );
+    } catch (e) {
+        console.warn('[Cinema] failed loading plugin', plugin, e);
+    }
 }
 
 async function loadPlatformFeatures() {
@@ -214,26 +247,34 @@ async function loadPlatformFeatures() {
 }
 
 async function renderApp() {
+    if (didPaint) {
+        return;
+    }
+
     const container = document.getElementById('reactRoot');
     if (!container) {
         throw new Error('reactRoot element not found');
     }
 
-    // Remove the splash logo
+    didPaint = true;
+    window.__cinemaDidPaint = true;
     container.innerHTML = '';
 
     loading.show();
 
+    const { default: RootApp } = await withTimeout(import('@/RootApp'), STARTUP_STEP_TIMEOUT_MS, 'RootApp');
     root = createRoot(container);
     root.render(React.createElement(RootApp));
 }
 
-init().catch(error => {
+function showFatalError(error: unknown) {
     console.error('Fatal error during initialization', error);
 
     loading.hide();
     root?.unmount();
     root = undefined;
+    didPaint = true;
+    window.__cinemaDidPaint = true;
 
     const container = document.getElementById('reactRoot') ?? document.body;
     container.innerHTML = '';
@@ -242,29 +283,57 @@ init().catch(error => {
     errorPage.className = 'page mainAnimatedPage standalonePage';
     errorPage.dataset.role = 'page';
     errorPage.setAttribute('role', 'alert');
+    errorPage.style.cssText = 'min-height:100vh;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;';
 
     const errorContent = document.createElement('div');
     errorContent.className = 'padded-left padded-right';
+    errorContent.style.cssText = 'max-width:440px;padding:40px 36px;background:rgba(12,12,12,0.78);border:1px solid rgba(255,255,255,0.08);border-radius:16px;';
+
+    const brand = document.createElement('p');
+    brand.textContent = 'JELLYFIN';
+    brand.style.cssText = 'margin:0 0 16px;color:#E50914;font-weight:700;letter-spacing:0.22em;';
 
     const title = document.createElement('h1');
-    title.textContent = 'Jellyfin Web failed to start';
+    title.textContent = 'Jellyfin failed to start';
 
     const description = document.createElement('p');
     description.textContent = 'The application could not finish starting. Reload the page to try again.';
 
     const errorDetails = document.createElement('pre');
+    errorDetails.style.cssText = 'white-space:pre-wrap;color:#b3b3b3;';
     errorDetails.textContent = error instanceof Error ? `${error.name}: ${error.message || error.toString()}` : String(error);
 
     const reloadButton = document.createElement('button');
     reloadButton.type = 'button';
     reloadButton.className = 'emby-button raised';
+    reloadButton.style.cssText = 'background:#E50914;color:#fff;border:0;border-radius:6px;padding:12px 24px;cursor:pointer;';
     reloadButton.textContent = 'Reload';
     reloadButton.addEventListener('click', () => window.location.reload());
 
+    errorContent.appendChild(brand);
     errorContent.appendChild(title);
     errorContent.appendChild(description);
     errorContent.appendChild(errorDetails);
     errorContent.appendChild(reloadButton);
     errorPage.appendChild(errorContent);
     container.appendChild(errorPage);
-});
+}
+
+const startupWatchdog = window.setTimeout(() => {
+    if (!didPaint) {
+        console.error('[Cinema] startup watchdog fired; forcing first paint');
+        renderApp().catch(showFatalError);
+    }
+}, STARTUP_WATCHDOG_MS);
+
+init()
+    .catch(error => {
+        if (!didPaint) {
+            showFatalError(error);
+        } else {
+            console.error('[Cinema] post-paint init error', error);
+        }
+    })
+    .finally(() => {
+        window.clearTimeout(startupWatchdog);
+    });

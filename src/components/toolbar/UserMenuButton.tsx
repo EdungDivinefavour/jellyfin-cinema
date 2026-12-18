@@ -26,6 +26,7 @@ const UserMenuButton = () => {
         <>
             <Tooltip title={globalize.translate('UserMenu')}>
                 <IconButton
+                    data-cinema-user-menu
                     size='large'
                     aria-label={globalize.translate('UserMenu')}
                     aria-controls={ID}

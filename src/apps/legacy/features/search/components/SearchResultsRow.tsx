@@ -20,9 +20,10 @@ interface SearchResultsRowProps {
     title?: string;
     items?: BaseItemDto[];
     cardOptions?: CardOptions;
+    className?: string;
 }
 
-const SearchResultsRow: FC<SearchResultsRowProps> = ({ title, items = [], cardOptions = {} }) => {
+const SearchResultsRow: FC<SearchResultsRowProps> = ({ title, items = [], cardOptions = {}, className }) => {
     const element = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -38,7 +39,7 @@ const SearchResultsRow: FC<SearchResultsRowProps> = ({ title, items = [], cardOp
     return (
         <div
             ref={element}
-            className='verticalSection'
+            className={className ? `verticalSection ${className}` : 'verticalSection'}
             dangerouslySetInnerHTML={createScroller({ title })}
         />
     );

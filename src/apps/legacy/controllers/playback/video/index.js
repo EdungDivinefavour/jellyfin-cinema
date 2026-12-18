@@ -294,7 +294,7 @@ export default function (view) {
 
     function startOsdHideTimer() {
         stopOsdHideTimer();
-        osdHideTimeout = setTimeout(hideOsd, 3e3);
+        osdHideTimeout = setTimeout(hideOsd, 2800);
     }
 
     function stopOsdHideTimer() {
@@ -764,6 +764,11 @@ export default function (view) {
 
         btnPlayPauseIcon.classList.add(icon);
         dom.setElementTitle(btnPlayPause, title + ' (K)', title);
+
+        const bigPlay = view.querySelector('.cinema-osd-bigplay');
+        if (bigPlay) {
+            bigPlay.classList.toggle('hide', !isPaused);
+        }
     }
 
     function updatePlayerStateInternal(event, player, state) {
@@ -886,6 +891,10 @@ export default function (view) {
                 nowPlayingDurationText.classList.remove('hide');
             }
         }
+
+        const currentLabel = positionTicks >= 0 ? datetime.getDisplayRunningTime(positionTicks) : '';
+        const durationLabel = runtimeTicks ? datetime.getDisplayRunningTime(runtimeTicks) : '';
+        Events.trigger(document, EventType.VIDEO_TIME_CHANGE, [ currentLabel, durationLabel ]);
     }
 
     function updatePlayerVolumeState(player, isMuted, volumeLevel) {
@@ -1691,6 +1700,7 @@ export default function (view) {
 
     view.addEventListener('viewbeforeshow', function () {
         headerElement.classList.add('osdHeader');
+        document.body.classList.add('cinema-osd');
         setBackdropTransparency(TRANSPARENCY_LEVEL.Full);
     });
     view.addEventListener('viewshow', function () {
@@ -1782,6 +1792,7 @@ export default function (view) {
         stopOsdHideTimer();
         headerElement.classList.remove('osdHeader');
         headerElement.classList.remove('osdHeader-hidden');
+        document.body.classList.remove('cinema-osd');
         /* eslint-disable-next-line compat/compat */
         dom.removeEventListener(document, window.PointerEvent ? 'pointermove' : 'mousemove', onPointerMove, {
             passive: true
@@ -1969,6 +1980,10 @@ export default function (view) {
         playbackManager.previousChapter(currentPlayer);
     });
     view.querySelector('.btnPause').addEventListener('click', function () {
+        playbackManager.playPause(currentPlayer);
+    });
+    view.querySelector('.cinema-osd-bigplay')?.addEventListener('click', function (e) {
+        e.stopPropagation();
         playbackManager.playPause(currentPlayer);
     });
     view.querySelector('.btnNextChapter').addEventListener('click', function () {

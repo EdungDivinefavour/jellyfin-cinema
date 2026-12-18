@@ -13,7 +13,7 @@
     <meta name="robots" content="noindex, nofollow, noarchive">
     <meta name="referrer" content="no-referrer">
 
-    <meta id="themeColor" name="theme-color" content="#202020">
+    <meta id="themeColor" name="theme-color" content="#000000">
 
     <link rel="apple-touch-icon" sizes="180x180" href="../node_modules/@jellyfin/ux-web/favicons/touchicon.png">
     <link rel="shortcut icon" href="../node_modules/@jellyfin/ux-web/favicons/favicon.ico">
@@ -21,6 +21,9 @@
     <meta name="msapplication-TileColor" content="#333333">
 
     <title>Jellyfin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
         .transparentDocument,
@@ -54,8 +57,24 @@
         }
 
         html {
-            background-color: #101010;
+            background-color: #000000;
             color: rgba(255, 255, 255, 0.7);
+        }
+
+        .splashLogo {
+            background-image: none !important;
+            width: auto !important;
+            height: auto !important;
+            font-family: "Outfit", sans-serif;
+            font-weight: 700;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+            color: #e50914;
+            font-size: clamp(1.5rem, 4vw, 2.25rem);
+        }
+
+        .splashLogo::after {
+            content: "JELLYFIN";
         }
 
         .hide,
@@ -90,5 +109,17 @@
     <div id="reactRoot">
         <div class="splashLogo"></div>
     </div>
+    <script>
+        // Independent of webpack: ES module imports are hoisted, so a hang there
+        // never reaches the JS watchdog in index.ts.
+        window.setTimeout(function () {
+            if (window.__cinemaDidPaint) return;
+            var root = document.getElementById('reactRoot');
+            if (!root) return;
+            if (!root.querySelector('.splashLogo')) return;
+            console.error('[Jellyfin] HTML watchdog: app did not paint');
+            root.innerHTML = '<main style="min-height:100vh;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-family:Outfit,sans-serif,Arial"><div style="max-width:440px;padding:40px 36px;background:rgba(12,12,12,.78);border:1px solid rgba(255,255,255,.08);border-radius:16px"><p style="margin:0 0 16px;color:#E50914;font-weight:700;letter-spacing:.22em">JELLYFIN</p><h1 style="margin:0 0 12px">Still starting</h1><p style="color:#b3b3b3">The theater UI did not load. Reload this page, or open http://localhost:8096 in Chrome.</p><button type="button" onclick="location.reload()" style="background:#E50914;color:#fff;border:0;border-radius:6px;padding:12px 24px;cursor:pointer">Reload</button></div></main>';
+        }, 45000);
+    </script>
 </body>
 </html>

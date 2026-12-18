@@ -42,6 +42,7 @@ import {
 } from './utils/builder';
 import { getBackdropShape, getPortraitShape, getSquareShape } from './utils/shape';
 import { getCardImageUrl } from './utils/url';
+import { getCinemaPreviewHtml, shouldUseCinemaPreview } from './cinemaPreview';
 
 const enableFocusTransform = !browser.slow && !browser.edge;
 
@@ -954,7 +955,7 @@ function buildCard(index, item, apiClient, options) {
         actionAttribute = '';
     }
 
-    const className = resolveCardCssClasses({
+    let className = resolveCardCssClasses({
         shape: shape,
         cardCssClass: options.cardCssClass,
         cardClass: options.cardClass,
@@ -967,6 +968,10 @@ function buildCard(index, item, apiClient, options) {
         itemType: item.Type
     });
 
+    if (shouldUseCinemaPreview(item)) {
+        className += ' cinema-card';
+    }
+
     const positionTicksData = item.UserData?.PlaybackPositionTicks ? (' data-positionticks="' + item.UserData.PlaybackPositionTicks + '"') : '';
     const collectionIdData = options.collectionId ? (' data-collectionid="' + options.collectionId + '"') : '';
     const playlistIdData = options.playlistId ? (' data-playlistid="' + options.playlistId + '"') : '';
@@ -978,14 +983,17 @@ function buildCard(index, item, apiClient, options) {
     const parentIdData = options.parentId ? (' data-parentid="' + options.parentId + '"') : '';
     const startDate = item.StartDate ? (' data-startdate="' + item.StartDate.toString() + '"') : '';
     const endDate = item.EndDate ? (' data-enddate="' + item.EndDate.toString() + '"') : '';
+    const localTrailerData = item.LocalTrailerCount ? (' data-localtrailercount="' + item.LocalTrailerCount + '"') : '';
 
     let additionalCardContent = '';
 
     if (layoutManager.desktop && !options.disableHoverMenu) {
-        additionalCardContent += getHoverMenuHtml(item, action);
+        additionalCardContent += shouldUseCinemaPreview(item) ?
+            getCinemaPreviewHtml(item, apiClient) :
+            getHoverMenuHtml(item, action);
     }
 
-    return '<' + tagName + ' data-index="' + index + '"' + timerAttributes + actionAttribute + ' data-isfolder="' + (item.IsFolder || false) + '" data-serverid="' + (item.ServerId || options.serverId) + '" data-id="' + (item.Id || item.ItemId) + '" data-type="' + item.Type + '"' + mediaTypeData + collectionTypeData + channelIdData + pathData + positionTicksData + collectionIdData + playlistIdData + contextData + parentIdData + startDate + endDate + ' data-prefix="' + escapeHtml(prefix) + '" class="' + className + '"' + ariaLabelAttribute + '>' + cardImageContainerOpen + innerCardFooter + cardImageContainerClose + overlayButtons + additionalCardContent + cardScalableClose + outerCardFooter + cardBoxClose + '</' + tagName + '>';
+    return '<' + tagName + ' data-index="' + index + '"' + timerAttributes + actionAttribute + ' data-isfolder="' + (item.IsFolder || false) + '" data-serverid="' + (item.ServerId || options.serverId) + '" data-id="' + (item.Id || item.ItemId) + '" data-type="' + item.Type + '"' + mediaTypeData + collectionTypeData + channelIdData + pathData + positionTicksData + collectionIdData + playlistIdData + contextData + parentIdData + startDate + endDate + localTrailerData + ' data-prefix="' + escapeHtml(prefix) + '" class="' + className + '"' + ariaLabelAttribute + '>' + cardImageContainerOpen + innerCardFooter + cardImageContainerClose + overlayButtons + additionalCardContent + cardScalableClose + outerCardFooter + cardBoxClose + '</' + tagName + '>';
 }
 
 /**

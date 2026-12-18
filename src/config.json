@@ -29,7 +29,11 @@
     }, {
       "name": "Dark",
       "id": "dark",
-      "color": "#202020",
+      "color": "#141414"
+    }, {
+      "name": "Jellyfin",
+      "id": "cinema",
+      "color": "#E50914",
       "default": true
     }, {
       "name": "Light",

@@ -43,6 +43,7 @@ import * as userSettings from 'scripts/settings/userSettings';
 import Dashboard from 'utils/dashboard';
 import Events from 'utils/events';
 import { getItemBackdropImageUrl } from 'lib/jellyfin-apiclient/utils/backdropImage';
+import { CINEMA_ITEM_FIELDS, cinemaMetaHtml, episodeCode, isCinemaType, portraitCardOptions, previewStillUrl, ticksToRuntime } from 'components/homesections/cinemaMeta';
 
 import 'elements/emby-itemscontainer/emby-itemscontainer';
 import 'elements/emby-checkbox/emby-checkbox';
@@ -92,6 +93,169 @@ function getPromise(apiClient, params) {
     }
 
     throw new Error('Invalid request');
+}
+
+function hideCinemaExtraActions(page) {
+    hideAll(page, 'btnDownload');
+    hideAll(page, 'btnReplay');
+    hideAll(page, 'btnPlayTrailer');
+    hideAll(page, 'btnInstantMix');
+    hideAll(page, 'btnShuffle');
+    hideAll(page, 'btnSplitVersions');
+    hideAll(page, 'btnPlaystate');
+    hideAll(page, 'btnCancelTimer');
+    hideAll(page, 'btnCancelSeriesTimer');
+}
+
+function cinemaPlayLabel(item) {
+    const isResumable = (item.UserData?.PlaybackPositionTicks || 0) > 0;
+    let playLabel = isResumable ? globalize.translate('ButtonResume') : globalize.translate('Play');
+    if (item.Type === 'Episode') {
+        const code = episodeCode(item);
+        if (isResumable && code) playLabel = `Resume ${code}`;
+    }
+    return playLabel;
+}
+
+function applyCinemaPlayLabels(page, item) {
+    const playLabel = cinemaPlayLabel(item);
+    for (const btnPlay of page.querySelectorAll('.btnPlay')) {
+        btnPlay.title = playLabel;
+        const label = btnPlay.querySelector('.cinema-btn-label');
+        if (label) label.textContent = playLabel;
+    }
+}
+
+function applyCinemaMyListLabel(page) {
+    for (const btn of page.querySelectorAll('.btnUserRating')) {
+        btn.title = 'My List';
+        const label = btn.querySelector('.cinema-mylist-label');
+        if (label) label.textContent = 'My List';
+    }
+}
+
+function applyCinemaTitleChrome(page, item) {
+    if (!page || !item) return;
+    const cinema = isCinemaType(item);
+    page.classList.toggle('cinema-title', cinema);
+    const closeBtn = page.querySelector('.cinema-title-close');
+    if (closeBtn) {
+        closeBtn.classList.toggle('hide', !cinema);
+    }
+    if (!cinema) return;
+    hideCinemaExtraActions(page);
+    hideAll(page, 'btnMoreCommands', true);
+    applyCinemaPlayLabels(page, item);
+    applyCinemaMyListLabel(page);
+}
+
+function renderCinemaPeople(page, item) {
+    const el = page.querySelector('.cinema-title-people');
+    if (!el) return;
+    if (!isCinemaType(item)) {
+        el.classList.add('hide');
+        el.innerHTML = '';
+        return;
+    }
+
+    const people = item.People || [];
+    const actors = people.filter(p => p.Type === 'Actor' || p.Role).slice(0, 4).map(p => escapeHtml(p.Name)).filter(Boolean);
+    const creators = people.filter(p => p.Type === 'Creator' || p.Type === 'Director').slice(0, 3).map(p => escapeHtml(p.Name)).filter(Boolean);
+    const lines = [];
+    if (actors.length) lines.push(`<strong>Cast</strong> ${actors.join(', ')}`);
+    if (creators.length) lines.push(`<strong>Creators</strong> ${creators.join(', ')}`);
+    if (lines.length) {
+        el.innerHTML = lines.join('<br>');
+        el.classList.remove('hide');
+    } else {
+        el.innerHTML = '';
+        el.classList.add('hide');
+    }
+}
+
+function cinemaEpisodeRowHtml(ep, apiClient) {
+    const n = ep.IndexNumber != null ? ep.IndexNumber : '';
+    const still = previewStillUrl(apiClient, ep, 640) || '';
+    const overview = ep.Overview ? escapeHtml(ep.Overview) : '';
+    const dur = ticksToRuntime(ep.RunTimeTicks);
+    const pos = ep.UserData?.PlaybackPositionTicks || 0;
+    const runtime = ep.RunTimeTicks || 0;
+    const pct = runtime ? Math.min(100, Math.round((pos / runtime) * 100)) : 0;
+    const action = pos > 0 ? ItemAction.Resume : ItemAction.Play;
+    return `
+<button type="button" class="cinema-episode itemAction" data-action="${action}" data-id="${ep.Id}" data-serverid="${ep.ServerId}" data-type="Episode" data-mediatype="Video" data-isfolder="false">
+  <div class="cinema-episode__n">${n}</div>
+  <div class="cinema-episode__thumb">
+    ${still ? `<img src="${still}" alt="">` : ''}
+    ${pct > 0 ? `<div class="itemProgressBar"><div class="itemProgressBarForeground" style="width:${pct}%"></div></div>` : ''}
+  </div>
+  <div class="cinema-episode__copy">
+    <h3>${escapeHtml(ep.Name || '')}</h3>
+    ${overview ? `<p>${overview}</p>` : ''}
+  </div>
+  <div class="cinema-episode__dur">${dur}</div>
+</button>`;
+}
+
+function renderCinemaEpisodes(page, item, apiClient) {
+    const collapsible = page.querySelector('#childrenCollapsible');
+    if (!collapsible) return;
+    const userId = apiClient.getCurrentUserId();
+    const titleEl = collapsible.querySelector('.sectionTitle');
+    if (titleEl) {
+        titleEl.classList.remove('hide');
+        const span = titleEl.querySelector('span') || titleEl;
+        span.textContent = 'Episodes';
+    }
+
+    const host = collapsible.querySelector('.itemsContainer')?.parentElement || collapsible;
+    let bar = collapsible.querySelector('.cinema-season-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'cinema-season-bar';
+        bar.innerHTML = '<label class="cinema-season-label">Season <select class="cinema-season-select"></select></label>';
+        host.insertBefore(bar, host.firstChild);
+    }
+    const select = bar.querySelector('.cinema-season-select');
+    const itemsContainer = collapsible.querySelector('.itemsContainer');
+
+    const renderSeason = (seasonId, seriesId) => {
+        apiClient.getEpisodes(seriesId, {
+            seasonId,
+            userId,
+            Fields: 'Overview,UserData,PrimaryImageAspectRatio'
+        }).then(result => {
+            itemsContainer.classList.remove('scrollX', 'hiddenScrollX', 'vertical-wrap');
+            itemsContainer.classList.add('vertical-list', 'cinema-episode-list');
+            itemsContainer.innerHTML = (result.Items || []).map(ep => cinemaEpisodeRowHtml(ep, apiClient)).join('');
+            imageLoader.lazyChildren(itemsContainer);
+            collapsible.classList.remove('hide');
+        }).catch(err => {
+            console.error('[Cinema] failed to load episodes', err);
+            collapsible.classList.add('hide');
+        });
+    };
+
+    if (item.Type === 'Season') {
+        bar.classList.add('hide');
+        renderSeason(item.Id, item.SeriesId);
+        return;
+    }
+
+    apiClient.getSeasons(item.Id, { userId, Fields: 'ItemCounts' }).then(result => {
+        const seasons = (result.Items || []).filter(s => s.Id);
+        if (!seasons.length) {
+            collapsible.classList.add('hide');
+            return;
+        }
+        select.innerHTML = seasons.map(s => `<option value="${s.Id}">${escapeHtml(s.Name || 'Season')}</option>`).join('');
+        bar.classList.remove('hide');
+        select.onchange = () => renderSeason(select.value, item.Id);
+        renderSeason(select.value || seasons[0].Id, item.Id);
+    }).catch(err => {
+        console.error('[Cinema] failed to load seasons', err);
+        collapsible.classList.add('hide');
+    });
 }
 
 function hideAll(page, className, show) {
@@ -211,7 +375,11 @@ function renderTrackSelections(page, instance, item, forceReload) {
     const mediaSources = item.MediaSources;
     instance._currentPlaybackMediaSources = mediaSources;
 
-    page.querySelector('.trackSelections').classList.remove('hide');
+    if (isCinemaType(item)) {
+        page.querySelector('.trackSelections').classList.add('hide');
+    } else {
+        page.querySelector('.trackSelections').classList.remove('hide');
+    }
     select.setLabel(globalize.translate('LabelVersion'));
 
     const currentValue = select.value;
@@ -354,12 +522,34 @@ function reloadPlayButtons(page, item) {
         const isResumable = (item.UserData?.PlaybackPositionTicks || 0) > 0;
         hideAll(page, 'btnReplay', isResumable);
 
+        let playLabel = isResumable ? globalize.translate('ButtonResume') : globalize.translate('Play');
+        if (isCinemaType(item) && item.Type === 'Episode') {
+            const code = episodeCode(item);
+            if (isResumable && code) playLabel = `Resume ${code}`;
+        }
         for (const btnPlay of page.querySelectorAll('.btnPlay')) {
-            if (isResumable) {
-                btnPlay.title = globalize.translate('ButtonResume');
-            } else {
-                btnPlay.title = globalize.translate('Play');
-            }
+            btnPlay.title = playLabel;
+            const label = btnPlay.querySelector('.cinema-btn-label');
+            if (label) label.textContent = playLabel;
+        }
+
+        if (isCinemaType(item) && item.Type === 'Series') {
+            ServerConnections.getApiClient(item.ServerId).getNextUpEpisodes({
+                SeriesId: item.Id,
+                UserId: ServerConnections.getApiClient(item.ServerId).getCurrentUserId(),
+                Fields: 'UserData'
+            }).then(result => {
+                const ep = result.Items?.[0];
+                if (!ep) return;
+                const code = episodeCode(ep);
+                const epResume = (ep.UserData?.PlaybackPositionTicks || 0) > 0 || isResumable;
+                const seriesLabel = code ? `${epResume ? 'Resume' : 'Play'} ${code}` : playLabel;
+                for (const btnPlay of page.querySelectorAll('.btnPlay')) {
+                    btnPlay.title = seriesLabel;
+                    const label = btnPlay.querySelector('.cinema-btn-label');
+                    if (label) label.textContent = seriesLabel;
+                }
+            }).catch(() => { /* keep Play/Resume */ });
         }
     } else {
         hideAll(page, 'btnPlay');
@@ -375,11 +565,15 @@ function reloadUserDataButtons(page, item) {
     let i;
     let length;
     const btnPlaystates = page.querySelectorAll('.btnPlaystate');
+    const cinema = page.classList.contains('cinema-title') || isCinemaType(item);
 
     for (i = 0, length = btnPlaystates.length; i < length; i++) {
         const btnPlaystate = btnPlaystates[i];
 
-        if (itemHelper.canMarkPlayed(item)) {
+        if (cinema) {
+            btnPlaystate.classList.add('hide');
+            btnPlaystate.setItem(itemHelper.canMarkPlayed(item) ? item : null);
+        } else if (itemHelper.canMarkPlayed(item)) {
             btnPlaystate.classList.remove('hide');
             btnPlaystate.setItem(item);
         } else {
@@ -508,6 +702,10 @@ function renderName(item, container, context) {
 }
 
 function setTrailerButtonVisibility(page, item) {
+    if (isCinemaType(item) || page.classList.contains('cinema-title')) {
+        hideAll(page, 'btnPlayTrailer');
+        return;
+    }
     if ((item.LocalTrailerCount || item.RemoteTrailers?.length) && playbackManager.getSupportedCommands().indexOf('PlayTrailers') !== -1) {
         hideAll(page, 'btnPlayTrailer', true);
     } else {
@@ -558,6 +756,8 @@ function reloadFromItem(instance, page, params, item, user) {
 
     libraryMenu.setTitle('');
     unmount(instance);
+
+    renderCinemaPeople(page, item);
 
     // Start rendering the artwork first
     renderImage(page, item, apiClient);
@@ -672,6 +872,7 @@ function reloadFromItem(instance, page, params, item, user) {
         hideAll(page, 'btnDownload', true);
     }
 
+    applyCinemaTitleChrome(page, item);
     autoFocus(page);
 }
 
@@ -854,7 +1055,11 @@ function setInitialCollapsibleState(page, item, apiClient, context, user) {
 
     if (item.Type == 'Series') {
         renderSeriesSchedule(page, item);
-        renderNextUp(page, item, user);
+        if (isCinemaType(item)) {
+            page.querySelector('.nextUpSection').classList.add('hide');
+        } else {
+            renderNextUp(page, item, user);
+        }
     } else {
         page.querySelector('.nextUpSection').classList.add('hide');
     }
@@ -967,6 +1172,20 @@ function renderOverview(page, item) {
 }
 
 function renderMiscInfo(page, item) {
+    if (isCinemaType(item)) {
+        const html = cinemaMetaHtml(item);
+        for (const miscInfo of page.querySelectorAll('.itemMiscInfo-primary')) {
+            miscInfo.innerHTML = html;
+            miscInfo.classList.toggle('hide', !html);
+            miscInfo.classList.add('cinema-title-meta');
+        }
+        for (const miscInfo of page.querySelectorAll('.itemMiscInfo-secondary')) {
+            miscInfo.innerHTML = '';
+            miscInfo.classList.add('hide');
+        }
+        return;
+    }
+
     const primaryItemMiscInfo = page.querySelectorAll('.itemMiscInfo-primary');
 
     for (const miscInfo of primaryItemMiscInfo) {
@@ -1251,10 +1470,11 @@ function renderSimilarItems(page, item, context) {
 
         similarCollapsible.classList.remove('hide');
         const apiClient = ServerConnections.getApiClient(item.ServerId);
+        const cinema = isCinemaType(item);
         const options = {
             userId: apiClient.getCurrentUserId(),
             limit: 12,
-            fields: 'PrimaryImageAspectRatio,CanDelete'
+            fields: cinema ? CINEMA_ITEM_FIELDS : 'PrimaryImageAspectRatio,CanDelete'
         };
 
         if (item.Type == 'MusicAlbum' && item.AlbumArtists && item.AlbumArtists.length) {
@@ -1268,8 +1488,26 @@ function renderSimilarItems(page, item, context) {
             }
 
             similarCollapsible.classList.remove('hide');
-            let html = '';
-            html += cardBuilder.getCardsHtml({
+            const legacyWrap = similarCollapsible.querySelector('.cinema-similar-legacy');
+            const cinemaGrid = similarCollapsible.querySelector('.similarContentCinema');
+
+            if (cinema && cinemaGrid) {
+                legacyWrap?.classList.add('hide');
+                cinemaGrid.classList.remove('hide');
+                cinemaGrid.classList.add('cinema-grid-like');
+                const html = cardBuilder.getCardsHtml({
+                    items: result.Items,
+                    ...portraitCardOptions(false),
+                    context: context
+                });
+                cinemaGrid.innerHTML = html;
+                imageLoader.lazyChildren(cinemaGrid);
+                return;
+            }
+
+            legacyWrap?.classList.remove('hide');
+            cinemaGrid?.classList.add('hide');
+            const html = cardBuilder.getCardsHtml({
                 items: result.Items,
                 shape: 'autooverflow',
                 showParentTitle: item.Type == 'MusicAlbum',
@@ -1283,7 +1521,7 @@ function renderSimilarItems(page, item, context) {
                 overlayText: false,
                 showYear: item.Type === 'Movie' || item.Type === 'Trailer' || item.Type === 'Series'
             });
-            const similarContent = similarCollapsible.querySelector('.similarContent');
+            const similarContent = similarCollapsible.querySelector('.similarContentLegacy') || similarCollapsible.querySelector('.similarContent');
             similarContent.innerHTML = html;
             imageLoader.lazyChildren(similarContent);
         });
@@ -1349,6 +1587,11 @@ function renderTags(page, item) {
 }
 
 function renderChildren(page, item) {
+    if (page.classList.contains('cinema-title') && (item.Type === 'Series' || item.Type === 'Season')) {
+        renderCinemaEpisodes(page, item, ServerConnections.getApiClient(item.ServerId));
+        return;
+    }
+
     const childrenCollapsible = page.querySelector(LIST_VIEW_TYPES.includes(item.Type) ? '#listChildrenCollapsible' : '#childrenCollapsible');
     const childrenItemsContainer = childrenCollapsible.querySelector('.itemsContainer');
 
@@ -1415,6 +1658,10 @@ function renderChildren(page, item) {
             });
             isList = true;
         } else if (item.Type == 'Series') {
+            if (page.classList.contains('cinema-title')) {
+                renderCinemaEpisodes(page, item, apiClient);
+                return;
+            }
             scrollX = enableScrollX();
             html = cardBuilder.getCardsHtml({
                 items: result.Items,
@@ -1449,6 +1696,10 @@ function renderChildren(page, item) {
                     includeParentInfoInTitle: false
                 });
             } else if (item.Type === 'Season') {
+                if (page.classList.contains('cinema-title')) {
+                    renderCinemaEpisodes(page, item, apiClient);
+                    return;
+                }
                 html = listView.getListViewHtml({
                     items: result.Items,
                     showIndexNumber: false,
@@ -2087,6 +2338,7 @@ export default function (view, params) {
     function onPlayerChange() {
         renderTrackSelections(view, self, currentItem);
         setTrailerButtonVisibility(view, currentItem);
+        applyCinemaTitleChrome(view, currentItem);
     }
 
     function onUserDataChanged({ Data }) {
@@ -2101,6 +2353,7 @@ export default function (view, params) {
         if (userData) {
             currentItem.UserData = userData;
             reloadPlayButtons(view, currentItem);
+            applyCinemaTitleChrome(view, currentItem);
             autoFocus(view);
         }
     }
@@ -2126,6 +2379,11 @@ export default function (view, params) {
             splitVersions(self, view, params);
         });
         bindAll(view, '.btnMoreCommands', 'click', onMoreCommandsClick);
+        view.querySelector('.cinema-title-close')?.addEventListener('click', () => {
+            appRouter.back().catch(() => {
+                Dashboard.navigate('home');
+            });
+        });
         view.querySelector('.selectSource').addEventListener('change', function () {
             renderVideoSelections(view, self._currentPlaybackMediaSources);
             renderAudioSelections(view, self._currentPlaybackMediaSources);
@@ -2143,6 +2401,7 @@ export default function (view, params) {
                     renderTrackSelections(page, self, currentItem, true);
                     renderBackdrop(page, currentItem);
                     refreshSelectedVersion();
+                    applyCinemaTitleChrome(page, currentItem);
                 }
             } else {
                 reload(self, page, params);
@@ -2177,6 +2436,7 @@ export default function (view, params) {
         if (!selectedId || !currentItem || selectedId === currentItem.Id) {
             reloadPlayButtons(view, currentItem);
             reloadUserDataButtons(view, currentItem);
+            applyCinemaTitleChrome(view, currentItem);
             return;
         }
 

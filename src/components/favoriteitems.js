@@ -1,6 +1,6 @@
 import { PersonKind } from '@jellyfin/sdk/lib/generated-client/models/person-kind';
 
-import { getBackdropShape, getPortraitShape, getSquareShape } from 'components/cardbuilder/utils/shape';
+import { getPortraitShape } from 'components/cardbuilder/utils/shape';
 import dom from 'utils/dom';
 import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
@@ -26,72 +26,14 @@ function getSections() {
         id: 'favoriteMovies',
         shape: getPortraitShape(enableScrollX()),
         showTitle: false,
-        overlayPlayButton: true
+        overlayPlayButton: false
     }, {
         name: 'Shows',
         types: 'Series',
         id: 'favoriteShows',
         shape: getPortraitShape(enableScrollX()),
         showTitle: false,
-        overlayPlayButton: true
-    }, {
-        name: 'Episodes',
-        types: 'Episode',
-        id: 'favoriteEpisode',
-        shape: getBackdropShape(enableScrollX()),
-        preferThumb: false,
-        showTitle: true,
-        showParentTitle: true,
-        overlayPlayButton: true,
-        overlayText: false,
-        centerText: true
-    }, {
-        name: 'Videos',
-        types: 'Video,MusicVideo',
-        id: 'favoriteVideos',
-        shape: getBackdropShape(enableScrollX()),
-        preferThumb: true,
-        showTitle: true,
-        overlayPlayButton: true,
-        overlayText: false,
-        centerText: true
-    }, {
-        name: 'Artists',
-        types: 'MusicArtist',
-        id: 'favoriteArtists',
-        shape: getSquareShape(enableScrollX()),
-        preferThumb: false,
-        showTitle: true,
-        overlayText: false,
-        showParentTitle: false,
-        centerText: true,
-        overlayPlayButton: true,
-        coverImage: true
-    }, {
-        name: 'Albums',
-        types: 'MusicAlbum',
-        id: 'favoriteAlbums',
-        shape: getSquareShape(enableScrollX()),
-        preferThumb: false,
-        showTitle: true,
-        overlayText: false,
-        showParentTitle: true,
-        centerText: true,
-        overlayPlayButton: true,
-        coverImage: true
-    }, {
-        name: 'Songs',
-        types: 'Audio',
-        id: 'favoriteSongs',
-        shape: getSquareShape(enableScrollX()),
-        preferThumb: false,
-        showTitle: true,
-        overlayText: false,
-        showParentTitle: true,
-        centerText: true,
-        overlayMoreButton: true,
-        action: 'instantmix',
-        coverImage: true
+        overlayPlayButton: false
     }];
 }
 

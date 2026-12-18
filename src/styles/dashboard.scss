@@ -29,16 +29,16 @@ progress::-webkit-progress-bar {
 }
 
 progress::-moz-progress-bar {
-    background-color: #00a4dc;
+    background-color: var(--jf-palette-primary-main, #e50914);
 }
 
 progress::-webkit-progress-value {
-    background-color: #00a4dc;
+    background-color: var(--jf-palette-primary-main, #e50914);
 }
 
 progress[aria-valuenow]::before {
     border-radius: 0.4em;
-    background-color: #00a4dc;
+    background-color: var(--jf-palette-primary-main, #e50914);
 }
 
 .localnav {
@@ -120,7 +120,7 @@ div[data-role=controlgroup] a[data-role=button] + a[data-role=button] {
 }
 
 div[data-role=controlgroup] a.ui-btn-active {
-    background: #00a4dc !important;
+    background: var(--jf-palette-primary-main, #e50914) !important;
     color: #292929 !important;
 }
 
@@ -253,7 +253,10 @@ div[data-role=controlgroup] a.ui-btn-active {
     max-width: 62em;
     padding: 0.5em 2em 1em;
     margin: 0 auto;
-    background: #fff;
+    background: var(--jf-palette-background-paper, #141414);
+    color: var(--jf-palette-text-primary, #fff);
+    border: 1px solid var(--jf-palette-divider, rgba(255, 255, 255, 0.08));
+    border-radius: 16px;
 }
 
 .wizardNavigation {
@@ -375,7 +378,7 @@ div[data-role=controlgroup] a.ui-btn-active {
 
 .playbackProgress > div {
     z-index: 1000;
-    background-color: #00a4dc;
+    background-color: var(--jf-palette-primary-main, #e50914);
 }
 
 .transcodingProgress > div {

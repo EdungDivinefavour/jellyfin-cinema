@@ -8,7 +8,7 @@ interface ThemeCssProps {
     dashboard?: boolean
 }
 
-const getThemeUrl = (id: string) => `themes/${id}/theme.css`;;
+const getThemeUrl = (id: string) => `themes/${id}/theme.css?v=2026121316`;
 
 const DEFAULT_THEME_URL = getThemeUrl(getDefaultTheme().id);
 

@@ -7,11 +7,13 @@ import type { ApiClient } from 'jellyfin-apiclient';
 import { getResumeItemsQuery } from 'apps/legacy/features/libraries/api/useResumeItems';
 import cardBuilder from 'components/cardbuilder/cardBuilder';
 import { getBackdropShape, getPortraitShape } from 'components/cardbuilder/utils/shape';
+import { ItemAction } from 'constants/itemAction';
 import globalize from 'lib/globalize';
 import ServerConnections from 'lib/jellyfin-apiclient/ServerConnections';
 import { queryClient } from 'utils/query/queryClient';
 import type { UserSettings } from 'scripts/settings/userSettings';
 
+import { cinemaSectionHtml, continueCaption } from '../cinemaMeta';
 import type { SectionContainerElement, SectionOptions } from './section';
 
 const dataMonitorHints: Record<string, string> = {
@@ -31,7 +33,12 @@ function getItemsToResumeFn(
         const options = {
             userId: apiClient.getCurrentUserId(),
             limit,
-            fields: [ ItemFields.PrimaryImageAspectRatio ],
+            fields: [
+                ItemFields.PrimaryImageAspectRatio,
+                ItemFields.Overview,
+                ItemFields.MediaSources,
+                ItemFields.LocalTrailerCount
+            ],
             imageTypeLimit: 1,
             enableImageTypes: [
                 ImageType.Primary,
@@ -54,6 +61,7 @@ function getItemsToResumeHtmlFn(
 ) {
     return function (items: BaseItemDto[]) {
         const cardLayout = false;
+        const isVideo = mediaType === 'Video';
         return cardBuilder.getCardsHtml({
             items: items,
             preferThumb: true,
@@ -62,8 +70,8 @@ function getItemsToResumeHtmlFn(
                 getPortraitShape(enableOverflow) :
                 getBackdropShape(enableOverflow),
             overlayText: false,
-            showTitle: true,
-            showParentTitle: true,
+            showTitle: !isVideo,
+            showParentTitle: !isVideo,
             lazy: true,
             showDetailsMenu: true,
             overlayPlayButton: true,
@@ -71,8 +79,11 @@ function getItemsToResumeHtmlFn(
             centerText: !cardLayout,
             allowBottomPadding: false,
             cardLayout: cardLayout,
-            showYear: true,
-            lines: 2
+            showYear: !isVideo,
+            lines: 2,
+            action: isVideo ? ItemAction.Resume : undefined,
+            cardClass: isVideo ? 'cinema-continue-card' : undefined,
+            textLines: isVideo ? (item: BaseItemDto) => continueCaption(item) : undefined
         });
     };
 }
@@ -85,25 +96,33 @@ export function loadResume(
     userSettings: UserSettings,
     options: SectionOptions
 ) {
-    let html = '';
-
     const dataMonitor = dataMonitorHints[mediaType] ?? 'markplayed';
 
-    html += '<h2 class="sectionTitle sectionTitle-cards padded-left">' + globalize.translate(titleLabel) + '</h2>';
-    if (options.enableOverflow) {
-        html += '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale" data-centerfocus="true">';
-        html += `<div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x" data-monitor="${dataMonitor}">`;
+    if (mediaType === 'Video') {
+        elem.classList.add('hide');
+        elem.innerHTML = cinemaSectionHtml({
+            title: globalize.translate(titleLabel),
+            monitor: dataMonitor,
+            extraClass: 'cinema-continue'
+        });
     } else {
-        html += `<div is="emby-itemscontainer" class="itemsContainer padded-left padded-right vertical-wrap focuscontainer-x" data-monitor="${dataMonitor}">`;
-    }
+        let html = '';
+        html += '<h2 class="sectionTitle sectionTitle-cards padded-left">' + globalize.translate(titleLabel) + '</h2>';
+        if (options.enableOverflow) {
+            html += '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale" data-centerfocus="true">';
+            html += `<div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x" data-monitor="${dataMonitor}">`;
+        } else {
+            html += `<div is="emby-itemscontainer" class="itemsContainer padded-left padded-right vertical-wrap focuscontainer-x" data-monitor="${dataMonitor}">`;
+        }
 
-    if (options.enableOverflow) {
+        if (options.enableOverflow) {
+            html += '</div>';
+        }
         html += '</div>';
-    }
-    html += '</div>';
 
-    elem.classList.add('hide');
-    elem.innerHTML = html;
+        elem.classList.add('hide');
+        elem.innerHTML = html;
+    }
 
     const itemsContainer: SectionContainerElement | null = elem.querySelector('.itemsContainer');
     if (!itemsContainer) return;

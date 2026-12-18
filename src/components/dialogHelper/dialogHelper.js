@@ -6,7 +6,7 @@ import { toBoolean } from '../../utils/string.ts';
 import { hide } from '../loading/loading.ts';
 import dom from '../../utils/dom';
 
-import { history } from 'RootAppRouter';
+import { getRouterHistory } from 'components/router/appRouter';
 
 import './dialoghelper.scss';
 import '../../styles/scrollstyles.scss';
@@ -109,6 +109,7 @@ function DialogHashHandler(dlg, hash, resolve) {
         }
 
         if (isHistoryEnabled(dlg)) {
+            const history = getRouterHistory();
             const state = history.location.state || {};
             if (state.dialogs?.length > 0) {
                 if (state.dialogs[state.dialogs.length - 1] === hash) {
@@ -177,6 +178,7 @@ function DialogHashHandler(dlg, hash, resolve) {
     animateDialogOpen(dlg);
 
     if (isHistoryEnabled(dlg)) {
+        const history = getRouterHistory();
         const state = history.location.state || {};
         const dialogs = state.dialogs || [];
         // Add new dialog to the list of open dialogs

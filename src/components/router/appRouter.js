@@ -10,7 +10,21 @@ import layoutManager from 'components/layoutManager';
 import { getItemQuery } from 'hooks/useItem';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import { queryClient } from 'utils/query/queryClient';
-import { history } from 'RootAppRouter';
+
+let history;
+
+export function getRouterHistory() {
+    if (!history) {
+        throw new Error('[appRouter] history is not attached yet');
+    }
+
+    return history;
+}
+
+export function attachHistory(nextHistory) {
+    history = nextHistory;
+    appRouter.listen();
+}
 
 /** Pages of "no return" (when "Go back" should behave differently, probably quitting the application). */
 const START_PAGE_PATHS = ['/home', '/login', '/selectserver'];
@@ -38,9 +52,7 @@ class AppRouter {
 
     constructor() {
         document.addEventListener('viewshow', () => this.onViewShow());
-
-        this.lastPath = history.location.pathname + history.location.search;
-        this.listen();
+        this.lastPath = '';
 
         // TODO: Can this baseRoute logic be simplified?
         this.baseRoute = window.location.href.split('?')[0].replace(this.#getRequestFile(), '');
@@ -59,12 +71,12 @@ class AppRouter {
         if (this.promiseShow) await this.promiseShow;
 
         this.promiseShow = new Promise((resolve) => {
-            const unlisten = history.listen(() => {
+            const unlisten = getRouterHistory().listen(() => {
                 unlisten();
                 this.promiseShow = null;
                 resolve();
             });
-            history.back();
+            getRouterHistory().back();
         });
 
         return this.promiseShow;
@@ -89,7 +101,7 @@ class AppRouter {
         path = path.replace(this.baseUrl(), '');
 
         // can't use this with home right now due to the back menu
-        if (history.location.pathname === path && path !== '/home') {
+        if (getRouterHistory().location.pathname === path && path !== '/home') {
             loading.hide();
             return Promise.resolve();
         }
@@ -97,14 +109,21 @@ class AppRouter {
         this.promiseShow = new Promise((resolve) => {
             this.resolveOnNextShow = resolve;
             // Schedule a call to return the promise
-            setTimeout(() => history.push(path, options), 0);
+            setTimeout(() => getRouterHistory().push(path, options), 0);
         });
 
         return this.promiseShow;
     }
 
     listen() {
-        history.listen(({ location }) => {
+        if (this._listening) {
+            return;
+        }
+
+        this._listening = true;
+        const currentHistory = getRouterHistory();
+        this.lastPath = currentHistory.location.pathname + currentHistory.location.search;
+        currentHistory.listen(({ location }) => {
             const normalizedPath = location.pathname.replace(/^!/, '');
             const fullPath = normalizedPath + location.search;
 
@@ -121,7 +140,7 @@ class AppRouter {
         return this.baseRoute;
     }
 
-    canGoBack(path = history.location.pathname) {
+    canGoBack(path = getRouterHistory().location.pathname) {
         if (
             !document.querySelector('.dialogContainer')
             && START_PAGE_PATHS.includes(path)
@@ -198,7 +217,7 @@ class AppRouter {
         const apiClient = this;
 
         if (data.status === 403 && data.errorCode === 'ParentalControl') {
-            const isPublicPage = PUBLIC_PATHS.includes(history.location.pathname);
+            const isPublicPage = PUBLIC_PATHS.includes(getRouterHistory().location.pathname);
 
             // Bounce to the login screen, but not if a password entry fails, obviously
             if (!isPublicPage) {
@@ -547,7 +566,7 @@ class AppRouter {
 
 export const appRouter = new AppRouter();
 
-export const isLyricsPage = () => history.location.pathname.toLowerCase() === '/lyrics';
+export const isLyricsPage = () => getRouterHistory().location.pathname.toLowerCase() === '/lyrics';
 
 window.Emby = window.Emby || {};
 window.Emby.Page = appRouter;

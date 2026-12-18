@@ -1,6 +1,8 @@
 import escapeHtml from 'escape-html';
 import Headroom from 'headroom.js';
 
+import { SyncPlayUserAccessType } from '@jellyfin/sdk/lib/generated-client/models/sync-play-user-access-type';
+
 import { AppFeature } from 'constants/appFeature';
 import { PluginType } from 'constants/pluginType';
 import { getUserViewsQuery } from 'hooks/api/useUserViews';
@@ -40,14 +42,19 @@ function renderHeader() {
     html += '<button type="button" is="paper-icon-button-light" class="headerButton headerHomeButton hide barsMenuButton headerButtonLeft"><span class="material-icons home" aria-hidden="true"></span></button>';
     html += '<button type="button" is="paper-icon-button-light" class="headerButton mainDrawerButton barsMenuButton headerButtonLeft hide"><span class="material-icons menu" aria-hidden="true"></span></button>';
     html += '<h3 class="pageTitle" aria-hidden="true"></h3>';
+    html += '<nav class="cinema-nav-links" aria-label="Primary"></nav>';
     html += '</div>';
     html += '<div class="headerRight">';
     html += '<button is="paper-icon-button-light" class="headerSyncButton syncButton headerButton headerButtonRight hide"><span class="material-icons groups" aria-hidden="true"></span></button>';
     html += '<span class="headerSelectedPlayer"></span>';
     html += '<button is="paper-icon-button-light" class="headerAudioPlayerButton audioPlayerButton headerButton headerButtonRight hide"><span class="material-icons music_note" aria-hidden="true"></span></button>';
     html += '<button is="paper-icon-button-light" class="headerCastButton castButton headerButton headerButtonRight hide"><span class="material-icons cast" aria-hidden="true"></span></button>';
+    html += '<div class="cinema-header-search">';
     html += '<button type="button" is="paper-icon-button-light" class="headerButton headerButtonRight headerSearchButton hide"><span class="material-icons search" aria-hidden="true"></span></button>';
-    html += '<button is="paper-icon-button-light" class="headerButton headerButtonRight headerUserButton hide"><span class="material-icons person" aria-hidden="true"></span></button>';
+    html += '<input type="search" class="cinema-header-search-input" placeholder="Search titles, people, genres" autocomplete="off" aria-label="Search" />';
+    html += '</div>';
+    html += '<button is="paper-icon-button-light" class="headerButton headerButtonRight headerUserButton hide" aria-haspopup="true" aria-expanded="false" aria-controls="cinema-user-menu"><span class="material-icons person" aria-hidden="true"></span></button>';
+    html += '<div id="cinema-user-menu" class="cinema-user-menu hide" role="menu"></div>';
     html += '<div class="currentTimeText hide"></div>';
     html += '</div>';
     html += '</div>';
@@ -129,6 +136,37 @@ function retranslateUi() {
     }
 }
 
+function renderCinemaNavLinks() {
+    const nav = skinHeader.querySelector('.cinema-nav-links');
+    if (!nav) return;
+
+    const apiClient = getCurrentApiClient();
+    if (!apiClient) return;
+
+    getUserViews(apiClient, apiClient.getCurrentUserId()).then(views => {
+        const movies = views.find(view => view.CollectionType === 'movies');
+        const tv = views.find(view => view.CollectionType === 'tvshows');
+        const moviesHref = movies ? getItemHref(movies, movies.CollectionType) : '#/movies';
+        const tvHref = tv ? getItemHref(tv, tv.CollectionType) : '#/tv';
+        const path = window.location.hash || '';
+        const isHome = path.startsWith('#/home') && !path.includes('tab=1');
+        const isMyList = path.includes('tab=1');
+        const isNew = path.startsWith('#/new');
+        const isMovies = movies && path.includes(movies.Id);
+        const isTv = tv && path.includes(tv.Id);
+
+        nav.innerHTML = `
+            <a href="#/home" class="${isHome ? 'is-active' : ''}">${globalize.translate('Home')}</a>
+            <a href="${tvHref}" class="${isTv ? 'is-active' : ''}">TV Shows</a>
+            <a href="${moviesHref}" class="${isMovies ? 'is-active' : ''}">Movies</a>
+            <a href="#/new" class="${isNew ? 'is-active' : ''}">New &amp; Popular</a>
+            <a href="#/home?tab=1" class="${isMyList ? 'is-active' : ''}">My List</a>
+        `;
+    }).catch(err => {
+        console.error('[Cinema] failed to render cinema nav', err);
+    });
+}
+
 function updateUserInHeader(user) {
     retranslateUi();
 
@@ -159,22 +197,10 @@ function updateUserInHeader(user) {
             headerSearchButton.classList.remove('hide');
         }
 
-        if (!layoutManager.tv) {
-            headerCastButton.classList.remove('hide');
-        }
-
-        const policy = user.Policy ? user.Policy : user.localUser.Policy;
-
-        if (
-        // Button is present
-            headerSyncButton
-                // SyncPlay plugin is loaded
-                && pluginManager.ofType(PluginType.SyncPlay).length > 0
-                // SyncPlay enabled for user
-                && policy?.SyncPlayAccess !== 'None'
-        ) {
-            headerSyncButton.classList.remove('hide');
-        }
+        // Keep Cast/SyncPlay nodes in the DOM for OSD, but never in the cinema primary bar
+        headerCastButton.classList.add('hide');
+        headerSyncButton.classList.add('hide');
+        renderCinemaNavLinks();
     } else {
         headerHomeButton.classList.add('hide');
         headerCastButton.classList.add('hide');
@@ -213,8 +239,262 @@ function showSearch() {
     inputManager.handleCommand('search');
 }
 
-function onHeaderUserButtonClick() {
-    Dashboard.navigate('mypreferencesmenu');
+function isDesktopHeaderSearch() {
+    return !layoutManager.tv && window.matchMedia('(min-width: 960px)').matches;
+}
+
+function headerSearchWrap() {
+    return skinHeader.querySelector('.cinema-header-search');
+}
+
+function headerSearchInput() {
+    return skinHeader.querySelector('.cinema-header-search-input');
+}
+
+function navigateHeaderSearch(query) {
+    const gen = headerSearchGen;
+    const hash = window.location.hash || '';
+    const current = new URLSearchParams(hash.split('?')[1] || '');
+    const params = new URLSearchParams();
+    const parentId = current.get('parentId') || current.get('topParentId');
+    const collectionType = current.get('collectionType');
+    if (parentId) params.set('parentId', parentId);
+    if (collectionType) params.set('collectionType', collectionType);
+    if (query) params.set('query', query);
+    const search = params.toString();
+    const dest = search ? `search?${search}` : 'search';
+    Promise.resolve().then(() => {
+        if (gen !== headerSearchGen) return;
+        Dashboard.navigate(dest);
+    });
+}
+
+function collapseHeaderSearch() {
+    headerSearchGen += 1;
+    clearTimeout(headerSearchTimer);
+    headerSearchTimer = null;
+    const wrap = headerSearchWrap();
+    const input = headerSearchInput();
+    if (!wrap || !input) return;
+    wrap.classList.remove('is-open');
+    input.value = '';
+    input.blur();
+}
+
+function syncHeaderSearchFromLocation() {
+    const wrap = headerSearchWrap();
+    const input = headerSearchInput();
+    if (!wrap || !input || !isDesktopHeaderSearch()) return;
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#/search')) {
+        wrap.classList.add('is-open');
+        const q = new URLSearchParams(hash.split('?')[1] || '').get('query') || '';
+        if (document.activeElement !== input) {
+            input.value = q;
+        }
+        return;
+    }
+    collapseHeaderSearch();
+}
+
+function bindHeaderSearch() {
+    const wrap = headerSearchWrap();
+    const input = headerSearchInput();
+    if (!headerSearchButton || !wrap || !input || wrap.dataset.cinemaBound === 'true') return;
+    wrap.dataset.cinemaBound = 'true';
+
+    headerSearchButton.addEventListener('click', function (e) {
+        if (!isDesktopHeaderSearch()) {
+            showSearch();
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        wrap.classList.add('is-open');
+        input.focus();
+    });
+
+    input.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !input.value.trim()) {
+            wrap.classList.remove('is-open');
+            input.blur();
+        }
+    });
+
+    input.addEventListener('blur', function () {
+        const hash = window.location.hash || '';
+        const q = new URLSearchParams(hash.split('?')[1] || '').get('query') || '';
+        if (!input.value.trim() && !(hash.startsWith('#/search') && q)) {
+            wrap.classList.remove('is-open');
+        }
+    });
+
+    input.addEventListener('input', function () {
+        clearTimeout(headerSearchTimer);
+        const q = input.value.trim();
+        const gen = headerSearchGen;
+        headerSearchTimer = setTimeout(function () {
+            if (gen !== headerSearchGen) return;
+            if (!q) return;
+            if (!wrap.classList.contains('is-open') && !(window.location.hash || '').startsWith('#/search')) {
+                return;
+            }
+            navigateHeaderSearch(q);
+        }, 250);
+    });
+
+    window.addEventListener('hashchange', syncHeaderSearchFromLocation);
+}
+
+function cinemaUserPolicy() {
+    return currentUser?.localUser?.Policy || currentUser?.Policy || {};
+}
+
+function closeCinemaUserMenu() {
+    const menu = document.getElementById('cinema-user-menu');
+    menu?.classList.add('hide');
+    headerUserButton?.setAttribute('aria-expanded', 'false');
+}
+
+function positionCinemaUserMenu(menu) {
+    if (!headerUserButton) return;
+    const rect = headerUserButton.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+    menu.style.right = `${Math.round(window.innerWidth - rect.right)}px`;
+    menu.style.left = 'auto';
+    menu.style.zIndex = '2000';
+}
+
+function fillCinemaUserMenu(menu) {
+    const policy = cinemaUserPolicy();
+    const isAdmin = !!policy.IsAdministrator;
+    const showSyncPlay = pluginManager.ofType(PluginType.SyncPlay).length > 0
+        && policy.SyncPlayAccess !== SyncPlayUserAccessType.None;
+
+    let html = '';
+    html += '<button type="button" role="menuitem" data-cinema-menu="profile">Switch profile</button>';
+    html += '<button type="button" role="menuitem" data-cinema-menu="settings">Settings</button>';
+    html += '<button type="button" role="menuitem" data-cinema-menu="cast">Cast</button>';
+    if (showSyncPlay) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="syncplay">SyncPlay</button>';
+    }
+    if (isAdmin) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="dashboard">Dashboard</button>';
+    }
+    html += '<button type="button" role="menuitem" data-cinema-menu="signout">Sign out</button>';
+
+    html += '<div class="cinema-user-menu__secondary">';
+    if (isAdmin) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="metadata">Manage metadata</button>';
+    }
+    html += '<button type="button" role="menuitem" data-cinema-menu="quickconnect">Quick Connect</button>';
+    if (appHost.supports(AppFeature.MultiServer)) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="server">Select server</button>';
+    }
+    if (appHost.supports(AppFeature.DownloadManagement)) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="downloads">Downloads</button>';
+    }
+    if (appHost.supports(AppFeature.ClientSettings)) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="clientsettings">Client settings</button>';
+    }
+    if (appHost.supports(AppFeature.ExitMenu)) {
+        html += '<button type="button" role="menuitem" data-cinema-menu="exit">Exit</button>';
+    }
+    html += '</div>';
+
+    menu.innerHTML = html;
+}
+
+function onCinemaUserMenuClick(e) {
+    const btn = e.target.closest('[data-cinema-menu]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-cinema-menu');
+    closeCinemaUserMenu();
+
+    if (action === 'profile' || action === 'signout') {
+        Dashboard.logout();
+        return;
+    }
+    if (action === 'settings') {
+        Dashboard.navigate('mypreferencesmenu');
+        return;
+    }
+    if (action === 'cast') {
+        import('../components/playback/playerSelectionMenu').then((playerSelectionMenu) => {
+            playerSelectionMenu.show(headerCastButton || headerUserButton);
+        });
+        return;
+    }
+    if (action === 'syncplay') {
+        groupSelectionMenu.show(headerUserButton);
+        return;
+    }
+    if (action === 'dashboard') {
+        Dashboard.navigate('dashboard');
+        return;
+    }
+    if (action === 'metadata') {
+        Dashboard.navigate('metadata');
+        return;
+    }
+    if (action === 'quickconnect') {
+        Dashboard.navigate('quickconnect');
+        return;
+    }
+    if (action === 'server') {
+        Dashboard.selectServer();
+        return;
+    }
+    if (action === 'downloads') {
+        import('../scripts/shell').then(({ default: shell }) => {
+            shell.openDownloadManager();
+        });
+        return;
+    }
+    if (action === 'clientsettings') {
+        import('../scripts/shell').then(({ default: shell }) => {
+            shell.openClientSettings();
+        });
+        return;
+    }
+    if (action === 'exit') {
+        appHost.exit();
+    }
+}
+
+function onDocumentClickCloseUserMenu(e) {
+    const menu = document.getElementById('cinema-user-menu');
+    if (!menu || menu.classList.contains('hide')) return;
+    if (menu.contains(e.target) || headerUserButton?.contains(e.target)) return;
+    closeCinemaUserMenu();
+}
+
+function onDocumentKeydownCloseUserMenu(e) {
+    if (e.key === 'Escape') {
+        closeCinemaUserMenu();
+    }
+}
+
+function onHeaderUserButtonClick(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const menu = document.getElementById('cinema-user-menu');
+    if (!menu) {
+        Dashboard.navigate('mypreferencesmenu');
+        return;
+    }
+    if (!menu.classList.contains('hide')) {
+        closeCinemaUserMenu();
+        return;
+    }
+    fillCinemaUserMenu(menu);
+    if (menu.parentElement !== document.body) {
+        document.body.appendChild(menu);
+    }
+    positionCinemaUserMenu(menu);
+    menu.classList.remove('hide');
+    headerUserButton?.setAttribute('aria-expanded', 'true');
 }
 
 function onHeaderHomeButtonClick() {
@@ -234,12 +514,13 @@ function bindMenuEvents() {
         headerBackButton.addEventListener('click', onBackClick);
     }
 
-    if (headerSearchButton) {
-        headerSearchButton.addEventListener('click', showSearch);
-    }
+    bindHeaderSearch();
 
     headerUserButton.addEventListener('click', onHeaderUserButtonClick);
     headerHomeButton.addEventListener('click', onHeaderHomeButtonClick);
+    document.getElementById('cinema-user-menu')?.addEventListener('click', onCinemaUserMenuClick);
+    document.addEventListener('click', onDocumentClickCloseUserMenu);
+    document.addEventListener('keydown', onDocumentKeydownCloseUserMenu);
 
     if (!layoutManager.tv) {
         headerCastButton.addEventListener('click', onCastButtonClicked);
@@ -696,6 +977,8 @@ let headerUserButton;
 let currentUser;
 let headerCastButton;
 let headerSearchButton;
+let headerSearchTimer;
+let headerSearchGen = 0;
 let headerAudioPlayerButton;
 let headerSyncButton;
 let currentTimeText;
@@ -798,7 +1081,8 @@ pageClassOn('pageshow', 'page', function (e) {
 
     if (!isDashboardPage) {
         if (mainDrawerButton) {
-            if (enableLibraryNavDrawer || (isHomePage && enableLibraryNavDrawerHome)) {
+            const allowDrawer = layoutManager.tv || window.innerWidth <= 960;
+            if (allowDrawer && (enableLibraryNavDrawer || (isHomePage && enableLibraryNavDrawerHome))) {
                 mainDrawerButton.classList.remove('hide');
             } else {
                 mainDrawerButton.classList.add('hide');
@@ -820,6 +1104,14 @@ pageClassOn('pageshow', 'page', function (e) {
     updateTitle(page);
     updateBackButton(page);
     updateLibraryNavLinks(page);
+    syncHeaderSearchFromLocation();
+
+    void import('../components/cinemaFooterMarkup').then(({ bindCinemaFooter }) => {
+        bindCinemaFooter(
+            page,
+            !!(currentUser?.localUser?.Policy?.IsAdministrator || currentUser?.Policy?.IsAdministrator)
+        );
+    });
 });
 
 Events.on(ServerConnections, 'apiclientcreated', (e, newApiClient) => {

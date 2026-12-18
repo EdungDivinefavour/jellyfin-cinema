@@ -1,6 +1,5 @@
 import React, { StrictMode, useCallback, useState } from 'react';
 import Box from '@mui/material/Box';
-import { type Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { Outlet, useLocation } from 'react-router-dom';
 
@@ -11,6 +10,8 @@ import ThemeCss from 'components/ThemeCss';
 import { useApi } from 'hooks/useApi';
 
 import AppToolbar from './components/AppToolbar';
+import CinemaDock from './components/CinemaDock';
+import CinemaFooter from './components/CinemaFooter';
 import AppDrawer, { isDrawerPath } from './components/drawers/AppDrawer';
 import LibraryToolbar from './features/libraries/components/LibraryToolbar';
 import { LibraryProvider } from './features/libraries/hooks/useLibrary';
@@ -23,8 +24,9 @@ export const Component = () => {
     const { user } = useApi();
     const location = useLocation();
 
-    const isMediumScreen = useMediaQuery((t: Theme) => t.breakpoints.up('md'));
-    const isDrawerAvailable = isDrawerPath(location.pathname) && Boolean(user) && !isMediumScreen;
+    const isCinemaWide = useMediaQuery('(min-width: 961px)');
+    const isVideoPath = location.pathname === '/video';
+    const isDrawerAvailable = isDrawerPath(location.pathname) && Boolean(user) && !isCinemaWide && !isVideoPath;
     const isDrawerOpen = isDrawerActive && isDrawerAvailable;
 
     const onToggleDrawer = useCallback(() => {
@@ -42,14 +44,16 @@ export const Component = () => {
                 }}
             >
                 <StrictMode>
-                    <OffsetAppBar dense>
-                        <AppToolbar
-                            isDrawerAvailable={!isMediumScreen && isDrawerAvailable}
-                            isDrawerOpen={isDrawerOpen}
-                            onDrawerButtonClick={onToggleDrawer}
-                        />
-                        {isLibraryPath(location.pathname) && <LibraryToolbar />}
-                    </OffsetAppBar>
+                    {!isVideoPath && (
+                        <OffsetAppBar dense className='cinema-appbar'>
+                            <AppToolbar
+                                isDrawerAvailable={!isCinemaWide && isDrawerAvailable}
+                                isDrawerOpen={isDrawerOpen}
+                                onDrawerButtonClick={onToggleDrawer}
+                            />
+                            {isLibraryPath(location.pathname) && <LibraryToolbar />}
+                        </OffsetAppBar>
+                    )}
 
                     {
                         isDrawerAvailable && (
@@ -72,8 +76,10 @@ export const Component = () => {
                 >
                     <AppBody>
                         <Outlet />
+                        {!isVideoPath && <CinemaFooter />}
                     </AppBody>
                 </Box>
+                <CinemaDock />
             </Box>
             <ThemeCss />
             <CustomCss />

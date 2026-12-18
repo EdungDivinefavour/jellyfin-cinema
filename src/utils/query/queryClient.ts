@@ -66,7 +66,12 @@ const createIDBPersister = (idbValidKey: IDBValidKey = 'query-cache') => ({
         await set(idbValidKey, client);
     },
     restoreClient: () => {
-        return get<PersistedClient>(idbValidKey);
+        return Promise.race([
+            get<PersistedClient>(idbValidKey),
+            new Promise<undefined>(resolve => {
+                window.setTimeout(() => resolve(undefined), 1500);
+            })
+        ]);
     },
     removeClient: async () => {
         await del(idbValidKey);

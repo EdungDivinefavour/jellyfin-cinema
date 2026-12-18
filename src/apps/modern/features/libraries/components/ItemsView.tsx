@@ -1,3 +1,4 @@
+import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import { ImageType } from '@jellyfin/sdk/lib/generated-client/models/image-type';
 import { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models/item-sort-by';
 import Box from '@mui/material/Box';
@@ -21,6 +22,26 @@ import type { ListOptions } from 'types/listOptions';
 
 import AlphabetPicker from './AlphabetPicker';
 import useMediaQuery from '@mui/material/useMediaQuery';
+import { isCinemaBrowse } from '../utils/cinemaBrowse';
+
+const CinemaLibraryEmpty: FC<{ isTv: boolean }> = ({ isTv }) => (
+    <div className='cinema-mylist-empty cinema-cinema-empty'>
+        <div className='cinema-mylist-empty__art' aria-hidden='true'>
+            <svg width='40' height='40' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.6'>
+                <path d='M12 5v14M5 12h14' />
+            </svg>
+        </div>
+        <h1>{isTv ? 'No shows yet.' : 'No titles yet.'}</h1>
+        <p>
+            {isTv ?
+                'This library is empty. Movies are ready when you want something to watch.' :
+                'Nothing is here yet. Try another shelf, or add titles in the dashboard.'}
+        </p>
+        <a className='cinema-btn cinema-btn--play' href={isTv ? '#/movies' : '#/home'}>
+            Browse titles
+        </a>
+    </div>
+);
 
 const ItemsView: FC = () => {
     const {
@@ -39,6 +60,7 @@ const ItemsView: FC = () => {
         [setViewSettings]
     );
     const { isAlphabetPickerEnabled, noItemsMessage } = content ?? {};
+    const cinemaBrowse = isCinemaBrowse(collectionType, viewType);
     // Check if the alphabet picker will fit in the current viewport
     const isAlphabetPickerSupported = useMediaQuery(t => [
         // Extra small screens have no padding around letters but larger AppBar
@@ -202,7 +224,7 @@ const ItemsView: FC = () => {
 
     return (
         <Box className='padded-bottom-page'>
-            {isAlphabetPickerSupported && isAlphabetPickerEnabled && hasSortName && (
+            {isAlphabetPickerSupported && isAlphabetPickerEnabled && hasSortName && !cinemaBrowse && (
                 <AlphabetPicker
                     value={libraryViewSettings.Alphabet}
                     onChange={handleAlphabetChange}
@@ -211,6 +233,8 @@ const ItemsView: FC = () => {
 
             {(!itemsResult || itemsResult.isPending) ? (
                 <Loading />
+            ) : cinemaBrowse && !itemsResult?.data?.Items?.length ? (
+                <CinemaLibraryEmpty isTv={collectionType === CollectionType.Tvshows} />
             ) : (
                 <ItemsContainer
                     className={itemsContainerClass}

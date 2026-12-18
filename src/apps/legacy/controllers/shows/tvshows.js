@@ -9,6 +9,7 @@ import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import Events from 'utils/events';
 import { setFilterStatus } from 'components/filterdialog/filterIndicator';
+import { renderCinemaGenreChips } from 'components/library/cinemaGenreChips';
 
 import 'elements/emby-itemscontainer/emby-itemscontainer';
 
@@ -206,9 +207,10 @@ export default function (view, params, tabContent) {
                 mode: 'series',
                 serverId: ServerConnections.currentApiClient().serverId()
             });
-            Events.on(filterDialog, 'filterchange', function () {
+            Events.on(filterDialog, 'filterchange', () => {
                 getQuery().StartIndex = 0;
                 reloadItems(tabContent);
+                this.refreshCinemaChips?.();
             });
             filterDialog.show();
         });
@@ -294,6 +296,22 @@ export default function (view, params, tabContent) {
             onViewStyleChange();
             reloadItems(tabElement);
         });
+
+        const chipRow = tabElement.querySelector('.cinema-chip-row');
+        if (chipRow) {
+            const refreshChips = () => {
+                void renderCinemaGenreChips({
+                    row: chipRow,
+                    parentId: params.topParentId,
+                    collectionType: 'tvshows',
+                    includeItemTypes: 'Series',
+                    query: getQuery(),
+                    onChange: () => reloadItems(tabElement)
+                });
+            };
+            refreshChips();
+            this.refreshCinemaChips = refreshChips;
+        }
     };
 
     initPage(tabContent);

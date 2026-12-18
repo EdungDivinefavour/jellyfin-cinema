@@ -43,7 +43,7 @@ const config = {
     context: path.resolve(__dirname, 'src'),
     target: 'browserslist',
     entry: {
-        'main.jellyfin': './index.ts',
+        'main.jellyfin': './boot.ts',
         ...THEMES_BY_ID
     },
     resolve: {
