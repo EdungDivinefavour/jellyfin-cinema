@@ -1,4 +1,5 @@
 name: Publish cinema image
+# Publishes ghcr.io/edungdivinefavour/jellyfin-cinema from this branch.
 
 on:
   push:
